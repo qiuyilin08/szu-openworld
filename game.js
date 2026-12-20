@@ -1,3 +1,4 @@
+import {audio} from './audio.js';
 import {mobile,touchControls} from './touch.js';
 import {createArena} from './arena.js';
 import {Planner,bearing,distance} from './navigation.js';
@@ -74,7 +75,7 @@ async function bytes(file){
  return data;
 }
 const xyz=i=>[i%400*2-319,(i/400|0)*2-399],dist=(a,b,x,z)=>Math.hypot(a-x,b-z);
-let c,field,campus,students,studentsDraw,words,density,population,now=470,rate=1,automatic=true,riding=false,target=-1,heat=false,panel='',alertTimer;
+let c,field,campus,students,studentsDraw,solids,words,density,population,now=470,rate=1,automatic=true,riding=false,target=-1,heat=false,panel='',alertTimer;
 let planner,trail,floor,surface,route=null,assist=false,align=false;
 let lastPlan=-10,plannedFrom=null,stall=0,best=0,stalledOnce=false;
 const here=()=>[pos.x,pos.z];
@@ -92,9 +93,25 @@ function daylight(){
  sun.target.position.copy(pos);sun.position.set(pos.x-65*Math.cos((now-360)*.004),pos.y+70+q*40,pos.z-53);
  renderer.shadowMap.needsUpdate=true
 }
+// One personal bicycle, independent of the simulated station fleet.
+const parked=bike();parked.visible=false;scene.add(parked);
+function parkBike(){
+ const s=Math.sin(heading),co=Math.cos(heading);
+ parked.position.set(pos.x,ground,pos.z);
+ for(const side of [.81,-.81,1.1,-1.1]){
+  const x=pos.x+side*co,z=pos.z-side*s,h=surface(x,z,ground);
+  if(h===null||Math.abs(h-ground)>.32)continue;
+  if(![-.56,.56].every(t=>surface(x+t*s,z+t*co,h)!==null))continue;
+  if(!c.bodyClear(x,z,h,-s,-co,1,x+2,z+2))continue;
+  parked.position.set(x,h,z);break;
+ }
+ parked.rotation.set(0,heading,-.07,'YXZ');
+ parked.userData.parked=parked.visible=true;riding=false;speed=0;motion.reset(pos.x,pos.z,heading);
+ audio.play('park');
+}
 function teleport(i){
  if(inside)leaveRoom();
- if(riding){msg('请先在站点还车');return}
+ if(riding)parkBike();
  let [x,z]=stations[i];ground=floor(x,z);pos.set(x,ground,z);vy=speed=0;air=false;pitch=.222;zoom=6.25;
  lookTime=contactTime=-10;
  yaw=[-.91,2.64,2.41,-2.85,0,-1.22,-1.12,1.85,.6,3][i];
@@ -106,12 +123,12 @@ function updateNear(){
 }
 function transfer(){
  assist=false;align=false;updateNear();
- if(inside)return msg('请先按 F 离开教室');
- if(air||ground>1.6)return msg('请回到地面站点');
- if(nearDist>9){navigate(nearest);return msg('已标出最近的单车站点，9 米内可借还')}
- if(riding){c.giveBack(nearest);riding=false;speed=0;motion.reset(pos.x,pos.z,heading);msg('还车成功 · '+places[nearest][0])}
- else if(c.borrowBike(nearest)){riding=true;heading=yaw;speed=0;motion.reset(pos.x,pos.z,heading);msg(mobile?'上推加速，松手滑行，下拉刹车':'W 踩踏，松开滑行 · S 制动 · 空格急刹')}
- else msg('该站暂无单车，请查看地图')
+ if(inside)return msg('请先离开教室');
+ if(air)return msg('落地后可用车');
+ if(riding){parkBike();msg('已停好 · 下次用车会自动来到身边');return}
+ parked.userData.parked=parked.visible=false;riding=true;heading=yaw;speed=0;motion.reset(pos.x,pos.z,heading);
+ audio.play('bike');
+ msg(mobile?'上推加速，松手滑行 · 点停车下车':'W 踩踏 · S 制动 · E 随地停车')
 }
 function navigate(i){
  clearTimeout(alertTimer);$('msg').textContent='';
@@ -150,7 +167,7 @@ function updateRoute(dt){
  const p=here();
  route.update(p);
  if(distance(p,stations[target])<3&&ground<1.6){
-  const dest=places[target][0];navigate(-1);msg('已到达 · '+dest);return;
+  const dest=places[target][0];navigate(-1);audio.play('ready');msg('已到达 · '+dest);return;
  }
  if(ground>1.6){assist=false;return}
  if(clock-lastPlan>.6 && distance(plannedFrom,p)>1.4 && (route.offset>2.7||route.progress<.1&&route.offset>1.45)){
@@ -184,6 +201,7 @@ function tryMove(x,z,angle){
  }
  let h=surface(x,z,ground);
  if(h==null)return false;
+ if(!c.bodyClear(x,z,air?pos.y:h,-Math.sin(angle),-Math.cos(angle),+riding,pos.x,pos.z))return false;
  if(riding){
   if(!c.bikeStep(ground,h))return false;
   let rise=0;
@@ -225,8 +243,9 @@ function move(dt){
  }
  if(air){
   pos.y+=vy*dt-8.5*dt*dt;vy-=17*dt;
-  if(pos.y<=ground){pos.y=ground;air=false;vy=0}
+  if(pos.y<=ground){audio.play('land');pos.y=ground;air=false;vy=0}
  }else pos.y=ease(pos.y,ground,18,dt);
+ if(!air)audio.travel(motion.distance,speed,riding,riding&&(keys.has('KeyS')||keys.has('Space')||pad.stop||pad.f<-.18));
  hero.rotation.y=heading;hero.animate(dt,motion,riding,air,ground);
  const nextFov=57+(riding?speed*.9:Math.max(0,speed-1.55)*1.46);
  if(Math.abs(cam.fov-nextFov)>.005){
@@ -304,7 +323,7 @@ function keyDown(e){
  if(e.code==='Space')e.preventDefault();
  if(e.repeat)return;keys.add(e.code);
  if(['KeyW','KeyA','KeyS','KeyD','Space','Escape'].includes(e.code)){assist=align=false}
- if(e.code==='Space'&&!air&&!riding){vy=6.3;air=true}
+ if(e.code==='Space'&&!air&&!riding){vy=6.3;air=true;audio.play('jump')}
  if(e.code==='KeyG')toggleAssist();
  if(e.code==='KeyV'){
   zoom=zoom<5?6.25:zoom<8?9:4.05;
@@ -316,7 +335,6 @@ function keyDown(e){
  if(e.code==='KeyF'){if(inside)leaveRoom();else if(nearDist<12)info(nearest);else msg('前往地图中的站点查看信息')}
  if(e.code==='KeyR'){
   if(!inside)updateNear();
-  if(riding){c.giveBack(nearest);riding=false;msg('已回到附近站点并归还单车')}
   teleport(nearest)
  }
  if(e.code==='KeyH')help();
@@ -367,6 +385,7 @@ function drawMap(el,big){
    ctx.strokeText(label,l,top);ctx.fillText(label,l,top)
   }
  });
+ if(parked.visible)circle(parked.position.x,parked.position.z,big?5:3,'#ff9c43');
  ctx.save();ctx.translate(X(pos.x),Z(pos.z));ctx.rotate(riding?-heading:-yaw);ctx.fillStyle='#ffbc53';ctx.strokeStyle='#163042';ctx.lineWidth=3;
  ctx.beginPath();ctx.moveTo(0,-17);ctx.lineTo(12,12);ctx.lineTo(0,7);ctx.lineTo(-12,12);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
  ctx.restore();
@@ -384,7 +403,7 @@ $('close').onclick=()=>dlg.close();dlg.onclose=()=>{panel='';view.focus()};dlg.o
 function openMap(){
  if(inside)leaveRoom();
  updateNear();let pick=target>=0?target:nearest===0?4:0;
- dialog('沧海校区 · 导航','<div class="layout"><canvas id=big width=840 height=840></canvas><div class=list><div class=tiny>DESTINATIONS / 10</div><input placeholder="搜索楼名或站点" id=search><select id=dest size=6></select><p id=desc></p><button class=primary id=go>开始导航</button><button id=fast>快速到达</button><button id=cancel>取消路线</button><button id=heat>人流热区</button><small>数字为可借车辆 · 点击地图选最近站点<br>选择目的地后跟随地面箭头。按 G 可自动跟走，二层连桥需手动探索。</small></div></div>','map');
+ dialog('沧海校区 · 导航','<div class="layout"><canvas id=big width=840 height=840></canvas><div class=list><div class=tiny>DESTINATIONS / 10</div><input placeholder="搜索楼名或站点" id=search><select id=dest size=6></select><p id=desc></p><button class=primary id=go>开始导航</button><button id=fast>快速到达</button><button id=cancel>取消路线</button><button id=heat>人流热区</button><small>数字为模拟车队库存 · 点击地图选最近站点<br>选择目的地后跟随地面箭头。按 G 可自动跟走，二层连桥需手动探索。</small></div></div>','map');
  const dest=$('dest');
  function fill(s=''){dest.innerHTML=places.map(([n],i)=>n.toLowerCase().includes(s.toLowerCase())?'<option value="'+i+'">'+n+'</option>':'').join('');dest.value=pick;if(dest.selectedIndex<0)dest.selectedIndex=0;select()}
  function select(){pick=+dest.value;$('desc').textContent=dest.options.length?places[pick][3]+' · '+c.bikes(pick)+' 辆可借':'未找到站点';$('go').disabled=$('fast').disabled=!dest.options.length}
@@ -399,14 +418,14 @@ function openMap(){
 }
 function help(){
  if(mobile){
-  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>到站点附近点「借车」。上推加速，左右转向，松手滑行，下拉刹车。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。按住「连发」可同时拖动瞄准。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点并还车</button><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
+  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推加速，左右转向，松手滑行，下拉刹车。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
   $('homePad').onclick=()=>{dlg.close();keyDown({code:'KeyR'});keyUp({code:'KeyR'})};
   return;
  }
- dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>在地图站点 9 米内按 E 借车或还车。按住 W 逐渐加速，松开滑行。A / D 转向，S 制动，空格急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会自动还车并回到最近站点。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，F 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
+ dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 E 用车或随地停车。走远后按 E 可再次叫车。按住 W 逐渐加速，松开滑行。A / D 转向，S 制动，空格急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会自动还车并回到最近站点。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，F 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
 }
 function enterRoom(i){
- if(riding){msg('请先还车');return}
+ if(riding){msg('请先停车');return}
  if(!room){
   room=new T.Group();scene.add(room);
   function block(x,y,z,a,b,d,color){
@@ -432,14 +451,14 @@ function enterRoom(i){
   const label=new T.Mesh(new T.PlaneGeometry(7.8,2),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true}));label.position.set(0,2.1,-6.75);room.add(label)
  }
  $('route').style.display=$('radar').style.display='none';msg('示例教室 · 非实景');inside=true;back=[pos.clone(),yaw,heading,pitch,ground];campus.visible=false;
- racks.forEach(o=>o.visible=false);room.visible=true;pos.set(0,0,4);heading=yaw=ground=vy=speed=0;air=false;motion.reset(pos.x,pos.z,0);pitch=.12;dlg.close()
+ racks.forEach(o=>o.visible=false);parked.visible=false;room.visible=true;pos.set(0,0,4);heading=yaw=ground=vy=speed=0;air=false;motion.reset(pos.x,pos.z,0);pitch=.12;dlg.close()
 }
 function leaveRoom(){
- $('route').style.display=$('radar').style.display='';inside=false;room.visible=false;campus.visible=true;$('route').hidden=!route;
+ $('route').style.display=$('radar').style.display='';inside=false;room.visible=false;parked.visible=!!parked.userData.parked;campus.visible=true;$('route').hidden=!route;
  pos.copy(back[0]);[,yaw,heading,pitch,ground]=back;speed=vy=0;air=false;motion.reset(pos.x,pos.z,heading);daylight()
 }
 function info(i){
- dialog(places[i][0],'<p>'+places[i][3]+'</p><p>站点库存 '+c.bikes(i)+' 辆 · 附近 '+nearCount(i)+' 位模拟学生</p><button id=map2>查看校园地图</button>','info');$('map2').onclick=openMap;
+ dialog(places[i][0],'<p>'+places[i][3]+'</p><p>模拟车队库存 '+c.bikes(i)+' 辆 · 附近 '+nearCount(i)+' 位模拟学生</p><button id=map2>查看校园地图</button>','info');$('map2').onclick=openMap;
  if([1,2,3,9].includes(i)){let b=document.createElement('button');b.className='primary';b.textContent='进入示例教室（非实景）';b.onclick=()=>enterRoom(i);$('body').append(b)}
 }
 function nearCount(i){
@@ -451,7 +470,7 @@ function stats(){
  $('stats').innerHTML=[['步行中',walking],['骑行中',bikes],['累计借车',c.trips()],['累计调拨',c.moved()]].map(([s,n])=>'<div><b>'+n+'</b><small>'+s+'</small></div>').join('');
  $('rows').innerHTML=places.map(([s],i)=>{let n=c.bikes(i);count+=n;return '<div>'+s+'　'+n+' 辆 <span class=meter style="width:'+Math.min(n*3,200)+'px"></span>　'+nearCount(i)+' 人</div>'}).join('');
  let [x,z]=xyz(hot),idx=stations.map(([a,b],i)=>[dist(x,z,a,b),i]).sort((a,b)=>a[0]-b[0])[0][1];
- $('status').textContent='模拟时钟 '+timeStr()+' · 站点 '+count+' 辆 · 在途 '+(bikes+Number(riding))+' 辆'+(population?' · 最密集格 '+peak+' 人，靠近'+places[idx][0]:' · 当前无人')
+ $('status').textContent='模拟时钟 '+timeStr()+' · 站点 '+count+' 辆 · 在途 '+bikes+' 辆 · 自用车单独计算'+(population?' · 最密集格 '+peak+' 人，靠近'+places[idx][0]:' · 当前无人')
 }
 function openSim(){
  if(inside)leaveRoom();
@@ -468,7 +487,7 @@ function openSim(){
  };
  people.onkeydown=e=>{if(e.key==='Enter')$('applyPeople').click()};
  for(const [name,t] of [['早课',470],['午餐',703],['放学',1024],['夜间',1160]]){
-  let b=document.createElement('button');b.textContent=name;b.onclick=()=>{if(riding){$('decision').textContent='请先还车再重置';return}now=t;acc=0;c.reset(t);daylight();stats();$('decision').textContent='场景已切换到'+name};$('presets').append(b)
+  let b=document.createElement('button');b.textContent=name;b.onclick=()=>{now=t;acc=0;c.reset(t);daylight();stats();$('decision').textContent='场景已切换到'+name};$('presets').append(b)
  }
  for(const r of [0,1,4]){let b=document.createElement('button');b.textContent=r?r+'×':'暂停';b.classList.toggle('on',rate===r);b.onclick=()=>{rate=r;openSim()};$('presets').append(b)}
  $('policy').textContent=automatic?'自动调度 · 开':'自动调度 · 关';
@@ -483,7 +502,7 @@ let guideRide=false;
 function speedometer(){
  if(guideRide!==riding){
   guideRide=riding;
-  $('guide').innerHTML=riding?'<kbd>W</kbd>踩踏 · 松开滑行 <kbd>A D</kbd>转向 <kbd>S</kbd>制动 <kbd>空格</kbd>急刹 <kbd>E</kbd>还车':footGuide;
+  $('guide').innerHTML=riding?'<kbd>W</kbd>踩踏 · 松开滑行 <kbd>A D</kbd>转向 <kbd>S</kbd>制动 <kbd>空格</kbd>急刹 <kbd>E</kbd>停车':footGuide;
  }
  const mode=riding?'骑行 · '+(clock-contactTime<.18&&speed<.08?'受阻':motion.state):motion.state;
  const value=(speed*3.6).toFixed(1);
@@ -499,8 +518,8 @@ function hud(){
  $('loc').textContent=nearDist<50?places[nearest][0]:'沧海校区';
  $('clock').textContent=timeStr();$('phase').textContent=(!rate?'已暂停':now<600?'早课时段':now<690?'上午课间':now<800?'午餐时段':now<1010?'下午课程':now<1100?'放学时段':'校园夜间')+' · '+rate+'×';
 
- $('hint').textContent=nearDist<=9&&ground<1.6?'E　'+(riding?'归还单车':'借单车 · 剩 '+c.bikes(nearest)+' 辆')+'　 /　 F　站点信息':nearDist<12?'F　站点信息':'';
- if(riding&&clock-contactTime<.6&&speed<.1)$('hint').textContent='前方受阻，按 A / D 调头　 /　 R 回站';
+ $('hint').textContent=nearDist<12?'E　'+(riding?'就地停车':'用车')+'　 /　 F　站点信息':'';
+ if(riding&&clock-contactTime<.6&&speed<.1)$('hint').textContent='前方受阻，按 A / D 调头　 /　 E 停车';
  racks.forEach((o,i)=>o.visible=c.bikes(i)>0)
 }
 let last=0,acc=0,hudTime=0;
@@ -518,10 +537,14 @@ function frame(ts){
  acc+=dt*rate;
  let elapsed=0;
  while(acc+1e-10>=simStep){
-  c.tick(simStep,Math.floor(now),inside?1e5:pos.x,pos.z);
+  c.tick(simStep,Math.floor(now),inside||ground>1.8?1e5:pos.x,pos.z);
   acc-=simStep;elapsed+=simStep;now=(now+simStep/4)%1440;
  }
- studentsDraw(students,words,inside?1e5:pos.x,pos.z,elapsed,floor,population);
+ // Collision and rendering use the same resolved world-space centres.
+ for(let n=0;n<population;n++)solids[n*6+2]=floor(students[n*13],students[n*13+1]);
+ c.arrange(elapsed,inside?1e5:pos.x,pos.z,air?pos.y:ground,-Math.sin(heading),-Math.cos(heading),+riding);
+ for(let n=0;n<population;n++)solids[n*6+2]=floor(solids[n*6],solids[n*6+1]);
+ studentsDraw(students,words,inside?1e5:pos.x,pos.z,elapsed,floor,population,solids);
  speedometer();
  if(!dlg.open)updateRoute(dt);
  trail.update(route,clock,!inside&&ground<1.6);
@@ -533,6 +556,7 @@ async function init(){
  c=(await WebAssembly.instantiate(wasm)).instance.exports;field=new Uint8Array(raw);
  ({floor,surface}=terrain(field));planner=new Planner(field);trail=makeTrail(scene,floor);
  new Uint8Array(c.memory.buffer,c.grid(),160000).set(new Uint8Array(nav));
+ solids=new Float32Array(c.memory.buffer,c.bodiesPtr(),6*c.capacity());
  population=c.count();studentsDraw=crowd(scene,c.capacity());
  students=new Float32Array(c.memory.buffer,c.students(),13*c.capacity());words=new Int32Array(c.memory.buffer,c.students(),13*c.capacity());density=new Uint8Array(c.memory.buffer,c.density(),160000);
  places.forEach(([name,x,z],i)=>{
@@ -554,7 +578,7 @@ async function init(){
   if(o.geometry.boundingBox.max.y>1.3&&!o.material.transparent)obstacles.push(o)
  });
  c.reset(now);teleport(0);heading=yaw;move(0);hud();renderer.render(scene,cam);
- $('load').remove();msg(mobile?'左侧摇杆移动 · 滑动画面环顾':'单击环顾 · WASD 移动 · E 借车 · B 彩趣赛 · H 帮助');requestAnimationFrame(frame);
+ $('load').remove();msg(mobile?'左侧摇杆移动 · 滑动画面环顾':'单击环顾 · WASD 移动 · E 用车 · B 彩趣赛 · H 帮助');requestAnimationFrame(frame);
 
 }
 init().catch(window.bootFailed);

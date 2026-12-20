@@ -108,3 +108,26 @@ html.handheld :is(.hud,#route,#msg,#hint){z-index:1}
  .touch #msg{bottom:calc(var(--b) + var(--pad) + 54px)}
  .touch #match{padding:7px 10px}
 }
+
+/* Reserve the thumb's drag radius. This trigger never turns the camera. */
+#touchPad #padFireLeft{
+ left:calc(var(--l) + 12px + var(--pad) * .5 - var(--key) * .57);
+ bottom:calc(var(--b) + var(--pad) + 25px);
+ width:calc(var(--key) * 1.14);height:calc(var(--key) * 1.14);
+ border:2px solid #8bfce4;background-color:#17917ea8
+}
+#touchPad #padFireLeft.down{background:#80f3d1;color:#092937}
+#tools .soundSwitch,#matchTools .soundSwitch{
+ padding:0;display:grid;place-items:center;height:38px;width:38px;color:var(--mint);flex-shrink:0
+}
+#tools .soundSwitch[aria-pressed=false],#matchTools .soundSwitch[aria-pressed=false]{color:#f3bf9a}
+#tools .soundSwitch:hover,#matchTools .soundSwitch:hover{background:#47717b}
+@media (max-width:390px){
+ .touch #tools button:not(.soundSwitch),.touch #matchTools button:not(.soundSwitch){font-size:12px;padding:6px}
+ .touch #tools .soundSwitch,.touch #matchTools .soundSwitch{width:34px;height:36px}
+ .touch #matchTools select{width:66px;padding:6px}
+}
+@media (max-height:340px) and (orientation:landscape){
+ .touch #chain{left:calc(var(--l) + 117px)}
+ #touchPad #padFireLeft{bottom:calc(var(--b) + var(--pad) + 16px)}
+}

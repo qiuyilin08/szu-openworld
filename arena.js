@@ -1,3 +1,4 @@
+import {audio} from './audio.js';
 import * as T from './three.js';
 import {court,lights,runner,paintToy,colours,equipment} from './neon.js';
 
@@ -6,27 +7,12 @@ const names=['','玩具拳套','玩具武士刀 · 泡棉','玩具 AK-47 · 彩�
 const actions=['','近身出拳','泡棉横扫','按住连发 · 右键瞄准 · R 补弹','按住蓄力 · 松开投掷'];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const put=(id,value)=>{const n=$(id);if(n.textContent!==String(value))n.textContent=value};
-function sound(){
- let ctx;
- function enable(){
-  try{ctx??=new AudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{})}catch{}
- }
- function play(start,end,len,vol=.062,type='sine'){
-  if(ctx?.state!=='running')return;
-  const t=ctx.currentTime,osc=ctx.createOscillator(),gain=ctx.createGain();
-  osc.type=type;osc.frequency.setValueAtTime(start,t);
-  osc.frequency.exponentialRampToValueAtTime(end,t+len);
-  gain.gain.setValueAtTime(vol,t);gain.gain.exponentialRampToValueAtTime(.0001,t+len);
-  osc.connect(gain).connect(ctx.destination);osc.start(t);osc.stop(t+len);
- }
- return {enable,play};
-}
 export async function createArena(renderer,buffer,campus){
  const a=(await WebAssembly.instantiate(buffer)).instance.exports;
  const view=renderer.domElement,world=new T.Scene(),layer=new T.Scene();
  const eye=new T.PerspectiveCamera(70,1,.035,210),handCam=new T.PerspectiveCamera(68,1,.035,6);
  layer.add(handCam);lights(layer);court(world,campus);
- const animate=equipment(handCam),tones=sound();
+ const animate=equipment(handCam);
  const mem=(at,len)=>new Float32Array(a.memory.buffer,at,len);
  const origin=mem(a.origin(),3),team=mem(a.players(),8*32),path=mem(a.trajectory(),49*3),burst=mem(a.splash(),3);
  function circle(r,w,c){
@@ -52,6 +38,7 @@ export async function createArena(renderer,buffer,campus){
  sparks.frustumCulled=false;world.add(sparks);
  const mat=new T.Matrix4();
  const held=new Set(),dir=new T.Vector3(),icons=[...document.querySelectorAll('#loadout button')];
+ let filling=false;
  let pending=0,active=false,paused=false,aiming=false,trigger=false,charging=false,ads=0,yaw=0,pitch=-.04,elapsed=0;
  let serial=0,hits=0,blasts=0,attackAt=-10,hitAt=-10,burstAt=-10,startAt=0,started=false,charge=0;
  const locked=()=>document.pointerLockElement===view;
@@ -59,7 +46,7 @@ export async function createArena(renderer,buffer,campus){
   held.clear();pending=0;aiming=trigger=charging=false;charge=0;
  }
  function begin(){
-  clear();a.start(+$('squad').value);yaw=0;pitch=-.04;
+  clear();filling=false;a.start(+$('squad').value);yaw=0;pitch=-.04;
   serial=hits=blasts=elapsed=ads=0;attackAt=hitAt=burstAt=-10;
   paused=false;started=true;paintAt=-10;previousScore=0;
   $('arenaPause').hidden=true;
@@ -67,10 +54,11 @@ export async function createArena(renderer,buffer,campus){
   setTool(3);
  }
  function setTool(id){
+  if(id!==a.selected())filling=false;
   a.choose(id);pending=0;aiming=trigger=charging=false;charge=0;attackAt=-10;
   icons.forEach((b,i)=>b.classList.toggle('chosen',i===id-1));
   put('weaponName',names[id]);put('actionLabel',actions[id]);
-  tones.play(410,640,.064,.032);
+  audio.play('switch');
  }
  function pause(value){
   paused=value;clear();
@@ -79,7 +67,7 @@ export async function createArena(renderer,buffer,campus){
  }
  function enter(){
   active=true;document.body.classList.add('inArena');$('arena').hidden=false;
-  tones.enable();if(!started)begin();else pause(false);
+  if(!started)begin();else pause(false);
   view.focus();
  }
  function leave(){
@@ -97,7 +85,7 @@ export async function createArena(renderer,buffer,campus){
  }
  function press(){
   if(paused||!a.remaining())return;
-  tones.enable();aim();
+  aim();
   if(a.selected()===4){
    if(!charging&&!a.waiting()){charging=true;startAt=elapsed;charge=0}
   }else{trigger=true;pending=a.play(dir.x,dir.y,dir.z)?0:.12}
@@ -123,7 +111,7 @@ export async function createArena(renderer,buffer,campus){
   if(paused)return;
   held.add(code);
   if(/^Digit[1-4]$/.test(code))setTool(+code.at(-1));
-  if(code==='KeyR'&&a.selected()===3&&a.paint()<12){a.refill();tones.play(245,64,.17)}
+  if(code==='KeyR'&&a.selected()===3&&a.paint()<12){a.refill()}
   if(code==='KeyF')press();
  }
  function down(e){
@@ -154,6 +142,7 @@ export async function createArena(renderer,buffer,campus){
   aim();
   const f=pad.power?pad.f:k('KeyW')-k('KeyS'),s=pad.power?pad.s:k('KeyD')-k('KeyA');
   const dx=-Math.sin(yaw)*f+Math.cos(yaw)*s,dz=-Math.cos(yaw)*f-Math.sin(yaw)*s;
+  const ox=origin[0],oy=origin[1],oz=origin[2];
   for(let rest=dt;rest>.000001;rest-=1/60){
    a.advance(Math.min(rest,1/60),dx,dz,k('ShiftLeft')||k('ShiftRight')||pad.power>.72,k('Space'));
    held.delete('Space');
@@ -162,10 +151,19 @@ export async function createArena(renderer,buffer,campus){
     else pending-=Math.min(rest,1/60);
    }
   }
+  if(dt){
+   const d=Math.hypot(origin[0]-ox,origin[2]-oz);
+   if(!oy&&origin[1])audio.play('jump');
+   if(oy&&!origin[1])audio.play('land');
+   if(!origin[1])audio.travel(d,d/dt,false,false);
+   if(filling!==!!a.filling()){
+    filling=!!a.filling();audio.play(filling?'load':'ready');
+   }
+  }
   if(a.actions()!==serial){
    serial=a.actions();attackAt=elapsed;
    if(a.selected()===3){
-    tones.play(735,169,.13,.071,'triangle');
+
     paintAt=elapsed;
     from.set(origin[0],origin[1]+1.48,origin[2]).addScaledVector(dir,1);
     to.copy(from).addScaledVector(dir,15);
@@ -173,12 +171,12 @@ export async function createArena(renderer,buffer,campus){
     const index=a.last()*8;
     if(index>=0)to.set(team[index],1.18,team[index+1]);
    }
-   else tones.play(a.selected()===2?820:160,72,.21,.055,'triangle');
+   audio.play('use',a.selected());
   }
   if(a.marked()!==hits){hits=a.marked();hitAt=elapsed;
    put('bonus','+ '+(a.score()-previousScore));previousScore=a.score();
-   tones.play(870,1630,.125,.052)}
-  if(a.splashesMade()!==blasts){blasts=a.splashesMade();burstAt=elapsed;tones.play(196,920,.39,.092,'triangle')}
+   audio.play('hit',a.streak())}
+  if(a.splashesMade()!==blasts){blasts=a.splashesMade();burstAt=elapsed;audio.play('splash')}
   const id=a.selected(),flash=elapsed-hitAt<.18;
   ads+=((aiming&&id===3?1:0)-ads)*(1-Math.exp(-13*dt));
   eye.aspect=handCam.aspect=view.clientWidth/view.clientHeight;
@@ -249,6 +247,7 @@ export async function createArena(renderer,buffer,campus){
   $('bonus').style.transform='translateY('+Math.max(-27,-(elapsed-hitAt)*32)+'px)';
   $('reticle').style.setProperty('--gap',(ads>.65?5:9)+(id===3?Math.max(0,1-(elapsed-attackAt)*9)*8:0)+'px');
   if(a.remaining()===0&&$('result').hidden){
+   audio.play('finish');
    clear();
    if(locked())document.exitPointerLock();
    $('result').hidden=false;put('summary',a.score()+' 分　·　最高 '+a.record()+' 连击　·　再来一局请点重开');

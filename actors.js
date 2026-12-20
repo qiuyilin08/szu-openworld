@@ -146,7 +146,7 @@ export function player(kit=null){
 // Batch students by geometry, with independent strides and bicycle wheels.
 export function crowd(scene,count){
  const shapes=[cube,ball,new T.TorusGeometry(.31,.028,5,14),pad];
- const batches=shapes.map(g=>{let m=new T.InstancedMesh(g,g===pad?contact():new T.MeshLambertMaterial({color:0xffffff}),count*(g===cube?22:2));m.frustumCulled=false;scene.add(m);return m});
+ const batches=shapes.map(g=>{let m=new T.InstancedMesh(g,g===pad?contact():new T.MeshLambertMaterial({color:0xffffff}),count*(g===cube?22:g===ball?18:2));m.frustumCulled=false;scene.add(m);return m});
  const o=new T.Object3D(),color=new T.Color(),yAxis=new T.Vector3(0,1,0);
  function part(i,c,x,y,z,w,h,d,rot=0){
   const m=batches[i],j=m.count++;o.position.set(x,y,z);o.scale.set(w,h,d);o.quaternion.setFromAxisAngle(yAxis,ang);o.rotateX(rot);if(i===2)o.rotateY(Math.PI/2);
@@ -155,14 +155,14 @@ export function crowd(scene,count){
  let ang=0;
  const poses=Array.from({length:count},(_,n)=>({x:NaN,z:NaN,yaw:n,phase:2*n,amount:0,height:0}));
  // Local coordinates for each student use +Z as the direction of travel.
- return function(floats,ints,px,pz,dt,height,active=count){
+ return function(floats,ints,px,pz,dt,height,active=count,solids){
   for(let m of batches)m.count=0;
   for(let n=0;n<active;n++){
-   let j=n*13, x=floats[j]+(n%5-2)*.18, z=floats[j+1]+(n%7-3)*.12;
+   let j=n*13, x=solids[n*6],z=solids[n*6+1];
    const p=poses[n],ride=ints[j+8],d=Math.hypot(x-p.x,z-p.z);
    if(!(d<2)){p.amount=0;p.yaw=n;p.height=height(x,z)}
    else if(dt>0){
-    if(d>.00001)p.yaw+=angleDelta(Math.atan2(x-p.x,z-p.z),p.yaw)*(1-Math.exp(-dt*10));
+    if(d>.00001||ride)p.yaw+=angleDelta(ride?Math.atan2(solids[6*n+3],solids[6*n+4]):Math.atan2(x-p.x,z-p.z),p.yaw)*(1-Math.exp(-dt*10));
     p.amount=ease(p.amount,Math.min(1,d/dt),13,dt);
     p.phase+=d*(ride?1.52:4.65);
    }
@@ -188,7 +188,12 @@ export function crowd(scene,count){
    }
    const swing=Math.sin(p.phase)*p.amount;
    const base=ride?1.008:.822-.058*swing*swing,offset=ride?-.17:0;
-   draw(0,shirt,0,base+.31,offset+(ride?.086:0),.43,.62,.29,ride?.28:0);
+   const lean=ride?.28:0,torso=offset+(ride?.086:0);
+   draw(1,shirt,0,base+.315,torso,.256,.364,.178,lean);
+   draw(1,shirt,0,base+.492,torso+(ride?.047:0),.28,.16,.165,lean);
+   draw(1,navy,0,base+.025,offset,.223,.133,.15);
+   draw(1,skin,0,base+.632,offset+(ride?.168:0),.084,.095,.092);
+   for(let r of [-1,1])draw(1,hair,r*.058,base+.738,offset+(ride?.322:.145),.014,.021,.016);
    draw(1,skin,0,base+.755,offset+(ride?.18:0),.154,.19,.159);
    draw(1,hair,0,base+.835,offset+(ride?.16:-.02),.17,.144,.172);
    draw(0,navy,0,base+.32,offset-(ride?.12:.19),.32,.4,.157,ride?.28:0);
@@ -200,11 +205,13 @@ export function crowd(scene,count){
     const knee=Math.atan2(front,down)+Math.atan2(.38*Math.sin(bend),.39+.38*Math.cos(bend));
     const shin=knee-bend;
     const kY=base-.39*Math.cos(knee),kF=offset+.39*Math.sin(knee);
-    draw(0,navy,r*.12,(kY+base)/2,(kF+offset)/2,.16,.412,.178,-knee);
-    draw(0,0x354861,r*.12,kY-.19*Math.cos(shin),kF+.19*Math.sin(shin),.134,.39,.14,-shin);
+    draw(1,navy,r*.115,(kY+base)/2,(kF+offset)/2,.111,.248,.119,-knee);
+    draw(1,0x354861,r*.115,kY-.19*Math.cos(shin),kF+.19*Math.sin(shin),.089,.247,.097,-shin);
     draw(0,white,r*.12,kY-.38*Math.cos(shin),kF+.38*Math.sin(shin)+.04,.14,.108,.246);
-    const arm=ride?.98:-r*swing*.39;
-    draw(0,shirt,r*.264,base+.51-.28*Math.cos(arm),offset+(ride?.16:0)+.28*Math.sin(arm),.108,.565,.132,-arm);
+    const arm=ride?.76:-.10-r*swing*.39;
+    const shoulder=offset+(ride?.135:0),fore=arm+(ride?.59:.29);
+    draw(1,shirt,r*.25,base+.50-.14*Math.cos(arm),shoulder+.14*Math.sin(arm),.09,.205,.093,-arm);
+    draw(1,skin,r*.25,base+.5-.29*Math.cos(arm)-.146*Math.cos(fore),shoulder+.29*Math.sin(arm)+.146*Math.sin(fore),.065,.185,.067,-fore);
    }
   }
   for(let m of batches){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}

@@ -24,9 +24,12 @@ export function touchControls(view,act,look,match){
   btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[icon]+'"/></svg><span>'+text+'</span>';
   pad.append(btn);return btn;
  }
- const jump=button('padJump','jump','跳跃'),bike=button('padBike','bike','借车');
+ const jump=button('padJump','jump','跳跃'),bike=button('padBike','bike','用车');
  const info=button('padInfo','info','站点'),camera=button('padView','cam','视角');
  const brake=button('padBrake','brake','急刹'),fire=button('padFire','use','使用');
+ const leftFire=button('padFireLeft','aim','射击');
+ leftFire.setAttribute('aria-label','左手射击');
+ const firing=el=>el===fire||el===leftFire;
  const aim=button('padAim','aim','瞄准'),fill=button('padFill','load','补弹');
  const pause=document.createElement('button');pause.id='pauseMatch';pause.textContent='暂停';
  byId('matchTools').prepend(pause);pause.onclick=()=>act('KeyP');
@@ -48,13 +51,13 @@ export function touchControls(view,act,look,match){
   if(el===stick){
    state.f=state.s=state.power=0;thumb.style.transform='';stick.classList.remove('sprint');
   }
-  if(el===fire)match()?.use(false,cancel);
+  if(firing(el)&&![...pressed.values()].some(other=>firing(other.el)))match()?.use(false,cancel);
   if(el===brake)state.stop=false;
   if(el===view||el===fire)state.looking=Array.from(pressed.values()).some(o=>o.el===view||o.el===fire);
   if(el.hasPointerCapture(id))el.releasePointerCapture(id);
  }
  state.clear=()=>{for(const id of [...pressed.keys()])release(id,true)};
- for(const el of [view,stick,fire,brake,jump]){
+ for(const el of [view,stick,fire,leftFire,brake,jump]){
   el.addEventListener('pointerdown',e=>{
    if(el===view&&e.pointerType==='mouse')return;
    if(byId('dlg').open||byId('load')||match()?.paused)return;
@@ -64,7 +67,7 @@ export function touchControls(view,act,look,match){
    pressed.set(e.pointerId,{el,x:e.clientX,y:e.clientY});
    if(el===stick)axis(e.clientX,e.clientY);
    if(el===view||el===fire)state.looking=true;
-   if(el===fire)match()?.use(true);
+   if(firing(el)&&![...pressed.values()].some(other=>other.el!==el&&firing(other.el)))match()?.use(true);
    if(el===brake)state.stop=true;
    if(el===jump)act('Space');
   });
@@ -85,21 +88,24 @@ export function touchControls(view,act,look,match){
  document.addEventListener('visibilitychange',state.clear);
  document.addEventListener('contextmenu',e=>{if(e.target===view||pad.contains(e.target))e.preventDefault()});
  const label=(btn,name)=>{if(btn.lastElementChild.textContent!==name)btn.lastElementChild.textContent=name};
- let last='';
+ let last='',previous=0;
  state.refresh=(riding,inside,near)=>{
   const arena=match(),id=arena?.tool||0,paused=!!arena?.paused;
   const key=[riding,inside,near,id,paused,arena?.aiming].join(',');
   if(last===key)return;
   last=key;
   pad.hidden=paused;
-  if(paused)state.clear();
+  if(paused||Boolean(id)!==Boolean(previous))state.clear();
+  else if(previous!==id)for(const [pointer,p] of pressed)if(firing(p.el))release(pointer,true);
+  previous=id;
+  leftFire.hidden=id!==3;
   pause.textContent=paused?'继续':'暂停';
   bike.hidden=!!arena||inside;
   camera.hidden=!!arena;info.hidden=!!arena||(!inside&&!near);
   brake.hidden=!!arena||!riding;jump.hidden=!arena&&riding;
   fire.hidden=!arena;fill.hidden=aim.hidden=id!==3;
   aim.classList.toggle('down',!!arena?.aiming);
-  label(bike,riding?'还车':'借车');label(info,inside?'离开':'站点');
+  label(bike,riding?'停车':'用车');label(info,inside?'离开':'站点');
   label(fire,['使用','出拳','挥动','连发','投掷'][id]);
  };
  for(const [id,label] of Object.entries({map:'地图',sim:'仿真',challenge:'彩趣赛',again:'重开',exitArena:'返回',resumeArena:'继续',endRoute:'结束'}))byId(id).textContent=label;
