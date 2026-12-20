@@ -1,0 +1,110 @@
+/* Two-thumb controls. Keep inset margins around notches and home indicators. */
+.touch{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--b:max(15px,env(safe-area-inset-bottom));--t:max(10px,env(safe-area-inset-top));--pad:clamp(114px,31vmin,146px);--key:clamp(52px,13vmin,64px);overscroll-behavior:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch>canvas,.touch #touchPad,.touch #touchPad *{touch-action:none}
+.touch button,.touch #mini{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.touch button{font-weight:600}
+#touchPad{position:fixed;inset:0;pointer-events:none;z-index:5}
+#touchPad button,#stick{pointer-events:auto;position:absolute;color:white;border-radius:50%;background:linear-gradient(145deg,#15334abf,#0d273bbd);border:1.5px solid #ffffff87;box-shadow:0 3px 12px #0b22364d,inset 0 1px #ffffff2e}
+#stick{left:calc(var(--l) + 12px);bottom:calc(var(--b) + 7px);display:grid;place-items:center;width:var(--pad);height:var(--pad);background:radial-gradient(circle,#0a1b2e59 50%,#0c263d88 51% 68%,#f2ffff52 69%)}
+#stick:before,#stick:after{content:"";inset:9px;position:absolute;border-radius:50%;background:linear-gradient(90deg,transparent calc(50% - 1px),#fff7 50%,transparent calc(50% + 1px))}
+#stick:after{transform:rotate(90deg)}
+#thumb{position:relative;z-index:1;border-radius:50%;width:43%;height:43%;background:linear-gradient(150deg,#f6fffe,#caf2f2bf);border:2px solid #ffffffeb;box-shadow:0 4px 9px #10253f61}
+#stick:not(.down) #thumb{transition:transform .12s}
+#stick.sprint{border-color:var(--mint);box-shadow:inset 0 0 22px #6fffd77a}
+#stick.sprint #thumb{background:var(--mint)}
+#touchPad button{display:flex;width:var(--key);height:var(--key);flex-direction:column;align-items:center;justify-content:center;padding:0;gap:1px;font-size:12px;line-height:1.15}
+#touchPad button[hidden],.touch #guide,.touch #hint,.touch #phase,.touch #arenaHelp,.touch #weapon small,.touch #brand .logo,.touch #brand .tiny,.touch #loadout i{display:none}
+#touchPad svg{width:41%;height:41%;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linejoin:round;stroke-linecap:round}
+#touchPad button.down,#touchPad button:active{background:#89f4d8;color:#0d2e3a;transform:scale(.94)}
+#padJump,#padBrake,#padFire{right:calc(var(--r) + 7px);bottom:calc(var(--b) + 6px)}
+#touchPad :is(#padJump,#padBrake,#padFire){width:calc(var(--key) * 1.23);height:calc(var(--key) * 1.23);border:2px solid #8bfce4;background-color:#17917ea8}
+#touchPad #padBrake{border-color:#ffc585}
+#padBike,#padAim{bottom:calc(var(--b) + var(--key) * 1.5);right:var(--r)}
+#padInfo,#padFill{right:calc(var(--r) + var(--key) * 1.55);bottom:var(--b)}
+#padView,.inArena #padJump{right:calc(var(--r) + var(--key) * 1.29);bottom:calc(var(--b) + var(--key) * 1.23)}
+.inArena #touchPad #padJump{width:var(--key);height:var(--key);border:1px solid #ffffff87;background-color:#15334a}
+.touch #radar{left:var(--l);top:var(--t);bottom:auto;padding:2px;border-width:1px}
+.touch #mini{width:clamp(70px,20vmin,94px)}
+.touch #brand{top:var(--t);left:calc(var(--l) + clamp(70px,20vmin,94px) + 12px);padding:6px 11px;pointer-events:none}
+.touch #loc{font-size:13px}
+.touch #speed{left:calc(var(--l) + clamp(70px,20vmin,94px) + 12px);right:auto;top:calc(var(--t) + 36px);bottom:auto;pointer-events:none;min-width:0;padding:6px 9px;border-radius:12px;font-size:10px}
+.touch #km{font-size:17px;min-width:auto}
+.touch #mode,.touch .track{display:none}
+.touch #tools{top:var(--t);right:var(--r);left:auto;padding:4px;gap:3px;border-radius:14px}
+.touch #tools button,.touch #matchTools button{font-size:13px;padding:8px 11px;min-height:36px;border-radius:10px}
+.touch #clock{font-size:15px;padding:0 6px}
+.touch #msg{top:auto;bottom:calc(var(--b) + 9px);width:max-content;max-width:calc(100% - 336px);font-size:13px;padding:8px 12px;pointer-events:none}
+.touch #route{left:50%;top:calc(var(--t) + 53px);bottom:auto;transform:translateX(-50%);grid-template-columns:auto auto;min-width:0;max-width:none;gap:9px;padding:6px 9px;border-radius:12px}
+.touch #turnrow{gap:7px;white-space:nowrap}
+.touch #turn{font-size:14px}
+.touch #destination{margin:0;font-size:12px}
+.touch #direction{width:26px;height:26px}
+.touch #routeButtons{gap:3px}
+.touch #routeButtons button{padding:8px;font-size:13px}
+.touch dialog{padding:17px;max-height:90dvh;width:min(850px,95%);overscroll-behavior:contain;touch-action:pan-y}
+.touch dialog h2{font-size:18px;margin-bottom:8px}
+.touch #close{position:sticky;top:0;z-index:1;background:#285263;color:white;margin:0}
+.touch dialog select,.touch dialog input{font-size:16px}
+.touch .layout{align-items:flex-start;gap:12px}
+.touch #big{width:min(48%,72dvh)}
+.touch .layout p{margin:4px 0;font-size:13px}
+.touch .layout button{font-size:14px;padding:9px}
+.touch #match{top:var(--t);left:var(--l);padding:8px 12px;gap:12px}
+.touch #match .tag,.touch #match small{display:none}
+.touch #match b{font-size:16px}
+.touch #match>div:first-child{display:none}
+.touch #runnersLeft{color:var(--light)}
+.touch #points{color:#ffdc84}
+.touch #matchTools{top:var(--t);right:var(--r);gap:3px;padding:4px}
+.touch #matchTools select{width:74px;padding:7px;font-size:14px;height:36px}
+.touch #chain{top:calc(var(--t) + 46px);left:var(--l);font-size:16px}
+.touch #weapon{left:50%;bottom:calc(var(--b) + 55px);right:auto;transform:translateX(-50%);gap:7px;padding:4px 9px;white-space:nowrap;border-left:none}
+.touch #weapon strong{font-size:12px}.touch #weapon b{font-size:16px}
+.touch #loadout{left:50%;transform:translateX(-50%);bottom:var(--b);gap:2px;padding:4px}
+.touch #loadout button{font-size:13px;white-space:nowrap;padding:9px 8px;min-height:38px}
+.touch #result,.touch #arenaPause{width:max-content;max-width:88%;padding:14px 20px}
+.touch #result{top:35%}
+.touch #turnCue{top:24%;font-size:12px}
+@media (max-width:690px){
+ .touch #tools>div{display:none}
+ .touch #tools button,.touch #matchTools button{padding:7px 9px}
+ .touch #match{gap:9px;padding:8px}
+ .touch #gameTime{display:none}
+ .touch #loadout button{padding:8px 6px;font-size:12px}
+ .touch #route{top:calc(var(--t) + 80px)}
+}
+@media (orientation:portrait){
+ .touch #tools{top:var(--t)}
+ .touch #brand{top:calc(var(--t) + 52px)}
+ .touch #speed{top:calc(var(--t) + 52px);left:auto;right:var(--r)}
+ .touch #route{top:calc(var(--t) + 109px)}
+ .touch #msg{bottom:calc(var(--b) + var(--pad) + 43px);max-width:92%}
+ .touch #matchTools{top:calc(var(--t) + 44px)}
+ .touch #match{left:auto;right:var(--r)}
+ .touch #match #gameTime{display:block}
+ .touch #chain{top:var(--t)}
+ .touch #loadout{bottom:var(--b)}
+ .touch #loadout button{padding:10px;font-size:14px}
+ .touch.inArena #touchPad{transform:translateY(-97px)}
+ .touch #turnCue{top:calc(var(--t) + 96px)}
+ .touch .layout{display:block}
+ .touch #big{width:min(100%,34dvh);margin:auto}
+ .touch .peopleEdit{flex-wrap:wrap;gap:6px}
+ .touch .peopleEdit input[type=range]{min-width:95px}
+ .touch .stats{grid-template-columns:1fr 1fr}
+}
+@media (max-width:359px){.touch #tools button,.touch #matchTools button{font-size:12px;padding:6px}.touch #mini{width:64px}.touch #brand{left:calc(var(--l) + 75px)}.touch #routeButtons button{font-size:12px;padding:6px}.touch #route{gap:4px}}
+@media(max-height:370px) and (orientation:landscape){.touch{--key:48px;--pad:104px}.touch #route{top:calc(var(--t) + 47px)}.touch #weapon strong{display:none}.touch #msg{font-size:12px}.touch #speed{display:none}}
+
+
+html.handheld,html.handheld body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+html.handheld body>canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+html.handheld :is(.hud,#route,#msg,#hint){z-index:1}
+.touch #arenaPause{z-index:7}
+.touch #touchPad[hidden]{display:none}
+@media(orientation:portrait){
+ .touch #turnCue{top:calc(var(--t) + 107px)}
+ .touch #result{top:32%}
+ .touch #msg{bottom:calc(var(--b) + var(--pad) + 54px)}
+ .touch #match{padding:7px 10px}
+}
