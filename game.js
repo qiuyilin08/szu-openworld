@@ -1,3 +1,4 @@
+import {visitors} from './visitors.js';
 import {audio} from './audio.js';
 import {mobile,touchControls} from './touch.js';
 import {createArena} from './arena.js';
@@ -76,7 +77,7 @@ async function bytes(file){
 }
 const xyz=i=>[i%400*2-319,(i/400|0)*2-399],dist=(a,b,x,z)=>Math.hypot(a-x,b-z);
 let c,field,campus,students,studentsDraw,solids,words,density,population,now=470,rate=1,automatic=true,riding=false,target=-1,heat=false,panel='',alertTimer;
-let planner,trail,floor,surface,route=null,assist=false,align=false;
+let visitorsAI,planner,trail,floor,surface,route=null,assist=false,align=false;
 let lastPlan=-10,plannedFrom=null,stall=0,best=0,stalledOnce=false;
 const here=()=>[pos.x,pos.z];
 let yaw=-.83,pitch=.115,zoom=6.5,speed=0,vy=0,ground=0,air=false,nearest=0,nearDist=0;
@@ -418,7 +419,7 @@ function openMap(){
 }
 function help(){
  if(mobile){
-  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推加速，左右转向，松手滑行，下拉刹车。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
+  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推加速，左右转向，松手滑行，下拉刹车。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
   $('homePad').onclick=()=>{dlg.close();keyDown({code:'KeyR'});keyUp({code:'KeyR'})};
   return;
  }
@@ -545,6 +546,7 @@ function frame(ts){
  c.arrange(elapsed,inside?1e5:pos.x,pos.z,air?pos.y:ground,-Math.sin(heading),-Math.cos(heading),+riding);
  for(let n=0;n<population;n++)solids[n*6+2]=floor(solids[n*6],solids[n*6+1]);
  studentsDraw(students,words,inside?1e5:pos.x,pos.z,elapsed,floor,population,solids);
+ visitorsAI.update(dlg.open||!rate?0:dt,pos,yaw,ground,population,inside);
  speedometer();
  if(!dlg.open)updateRoute(dt);
  trail.update(route,clock,!inside&&ground<1.6);
@@ -557,6 +559,7 @@ async function init(){
  ({floor,surface}=terrain(field));planner=new Planner(field);trail=makeTrail(scene,floor);
  new Uint8Array(c.memory.buffer,c.grid(),160000).set(new Uint8Array(nav));
  solids=new Float32Array(c.memory.buffer,c.bodiesPtr(),6*c.capacity());
+ visitorsAI=visitors(scene,cam,surface,solids,parked);
  population=c.count();studentsDraw=crowd(scene,c.capacity());
  students=new Float32Array(c.memory.buffer,c.students(),13*c.capacity());words=new Int32Array(c.memory.buffer,c.students(),13*c.capacity());density=new Uint8Array(c.memory.buffer,c.density(),160000);
  places.forEach(([name,x,z],i)=>{
