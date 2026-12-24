@@ -158,3 +158,55 @@ html.handheld :is(.hud,#route,#msg,#hint){z-index:1}
  .touch #tools #delivery{top:48px;min-width:0}
  .touch #route{top:calc(var(--t) + 94px)}
 }
+
+#routeButtons #fee:not([hidden]){color:#ffdb90;background:#574528;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 9px;border:1px solid #ffc96450;font-size:13px}
+#routeButtons #fee::after{content:'›';font-size:16px}
+#dlg:has(#batch){width:min(755px,96vw);padding:18px 21px 0;background:#102638;line-height:1.4}
+#dlg:has(#batch.current){width:min(410px,96vw)}
+#dlg:has(#batch) h2{margin:2px 0 12px;font-size:20px}
+#batch{display:grid;grid-template-columns:1.5fr 1fr;gap:20px;clear:both}
+#batch.current{display:block}
+#batch .batchHead,#batchBar,#batch li{display:flex;align-items:center;gap:9px}
+#batch .batchHead{height:34px;margin-bottom:8px;color:#a4bfd3;font-size:13px;font-weight:600;justify-content:space-between}
+#batch small{color:#99b6c9;font-size:12px}
+#batch #allOrders{padding:5px 10px;margin:0;font-size:13px}
+#orderChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#orderChoices button{margin:0;padding:10px 3px;background:#1c3548;border:1px solid #314b5e;color:#e4eff5;font-weight:600;font-size:14px}
+#orderChoices small{display:block;margin-top:3px}
+#orderChoices button[aria-pressed=true]{background:#154943;border-color:#80ebc5;color:#a5ffde}
+#orderChoices [aria-pressed=true] small{color:#c3ffe7}
+#orderChoices [aria-pressed=true] small:before{content:'✓  '}
+#itinerary{margin:0;padding:0;list-style:none;color:#caddf0;font-size:14px}
+#itinerary li{min-height:31px}
+#itinerary b{border-radius:50%;background:#29536a;width:22px;line-height:22px;text-align:center;font-size:12px}
+#itinerary .start b{background:#ffd282;color:#593e12}
+#itinerary .next b{background:#81eccb;color:#183643}
+#itinerary .paid{opacity:.55}
+#itinerary small{margin-left:auto}
+#batchBar{position:sticky;bottom:0;background:#102638;justify-content:space-between;margin-top:12px;border-top:1px solid #385062;padding:10px 0;z-index:2}
+#batchBar b{color:#ffd282;font-size:15px}
+#batchBar #acceptBatch{padding:10px 20px;margin:0;white-space:nowrap}
+#batchBar #acceptBatch:disabled{opacity:.42}
+@media(max-width:600px){
+ #batch{grid-template-columns:1fr;gap:10px}
+ #dlg:has(#batch){padding:13px 12px 0}
+ #orderChoices button{font-size:13px;padding:6px 0}
+ #batchBar #acceptBatch{padding:10px 12px}
+ #batchBar b{font-size:14px}
+}
+@media(max-height:490px) and (min-width:601px){
+ #dlg:has(#batch){padding:9px 15px 0;max-height:96dvh}
+ #dlg:has(#batch) h2{font-size:17px;margin:0 0 4px}
+ #orderChoices button{padding:5px 0;font-size:13px}
+ #batch .batchHead{margin-bottom:3px}
+ #batchBar{margin-top:7px;padding:6px 0}
+ #batch{gap:13px}
+}
+
+
+@media(max-width:440px){
+ .touch #route:has(#fee:not([hidden])) #routeButtons{flex-direction:column;align-items:stretch}
+ .touch #route:has(#fee:not([hidden])){max-width:calc(100vw - 12px);grid-template-columns:minmax(0,1fr) auto}
+ .touch #route:has(#fee:not([hidden])) #turnrow{white-space:normal}
+ .touch #route:has(#fee:not([hidden])) #direction{flex-shrink:0}
+}

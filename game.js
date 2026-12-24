@@ -119,7 +119,7 @@ function teleport(i){
  lookTime=contactTime=-10;
  yaw=[-.91,2.64,2.41,-2.85,0,-1.22,-1.12,1.85,.6,3][i];
  heading=yaw;motion.reset(x,z,heading);updateNear();assist=align=false;if(target>=0)navigate(target);daylight()
- if(hadOrder)msg('已快速移动 · 本单已取消')
+ if(hadOrder)msg('已快速移动 · 未送订单已取消')
 }
 function updateNear(){
  nearDist=1e5;
@@ -132,7 +132,7 @@ function transfer(){
  if(riding){parkBike();msg('已停好 · 下次用车会自动来到身边');return}
  parked.userData.parked=parked.visible=false;riding=true;heading=yaw;speed=0;motion.reset(pos.x,pos.z,heading);
  audio.play('bike');
- msg(mobile?'上推加速，松手滑行 · 点停车下车':'W 踩踏 · S 制动 · E 随地停车')
+ msg(mobile?'上推加速，松手滑行 · 点停车下车':'W 踩踏 · S 制动 · F 随地停车')
 }
 // The C module owns the current order and earnings. Navigation owns only
 // the displayed leg, so parking or remounting won't reset an order.
@@ -146,8 +146,9 @@ function deliveryHUD(){
  hero.cargo.visible=!!phase;
  $('endRoute').hidden=!!phase;
  $('fee').hidden=!phase;
- $('fee').textContent='¥'+c.deliveryFee();
- delivery.title=(phase?'退出配送':'接一单外卖')+' · 已送 '+c.deliveryCount()+' 单 · 累计 ¥'+c.deliveryIncome();
+ $('fee').textContent=phase?(phase===1?c.deliverySize()+' 单':(c.deliveryDone()+1)+'/'+c.deliverySize())+' · ¥'+(phase===1?c.deliveryTotal():c.deliveryFee()):'';
+ $('fee').title='查看配送顺序和已送订单';
+ delivery.title=(phase?'退出配送':'选择外卖订单')+' · 已送 '+c.deliveryCount()+' 单 · 累计 ¥'+c.deliveryIncome();
 }
 function endDelivery(note,restore=true){
  const resume=restore?previousTarget:-1;
@@ -157,33 +158,85 @@ function endDelivery(note,restore=true){
  deliveryHUD();
  msg(note);
 }
+function batchList(){
+ const phase=c.deliveryPhase(),done=phase?c.deliveryDone():0;
+ let last=4,html='<li class="start"><b>取</b>沧海餐厅<small>统一取餐</small></li>';
+ for(let i=0;i<c.deliverySize();i++){
+  const stop=c.deliveryAt(i);
+  const status=i<done?'已送达':phase===2&&i===done?'下一站':Math.round(c.legCm(last,stop)/100)+' m';
+  html+='<li class="'+(i<done?'paid':phase===2&&i===done?'next':'')+'"><b>'+(i+1)+'</b>'+places[stop][0]+'<small>'+status+'</small></li>';
+  last=stop;
+ }
+ return html;
+}
+function ordersPanel(){
+ const active=!!c.deliveryPhase();
+ const options=places.map((_,i)=>i).filter(i=>c.deliveryPrice(i)>0);
+ let mask=0;
+ if(!active){
+  const pool=options.slice();
+  for(let i=0;i<3;i++)mask|=1<<pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+ }
+ const cards=options.map(i=>'<button data-stop="'+i+'">'+places[i][0].replace('南区公寓 · ','公寓')+'<small>¥'+c.deliveryPrice(i)+'</small></button>').join('');
+ const picker=active?'':'<section><div class="batchHead">选择送达点<button id="allOrders">全选</button></div><div id="orderChoices">'+cards+'</div></section>';
+ dialog(active?'本趟配送':'外卖接单','<div id="batch" class="'+(active?'current':'')+'">'+picker+
+  '<section><div class="batchHead">最短配送顺序<small id="length"></small></div><ol id="itinerary"></ol></section></div>'+
+  '<div id="batchBar"><b id="amount" aria-live="polite"></b><button class="primary" id="acceptBatch"></button></div>','batch');
+ const accept=$('acceptBatch');
+ function draw(){
+  const n=active?c.deliverySize():c.deliveryPlan(mask);
+  if(!active){
+   for(const btn of $('orderChoices').children)btn.setAttribute('aria-pressed',String(!!(mask&(1<<Number(btn.dataset.stop)))));
+   $('allOrders').textContent=n===options.length?'清空':'全选';
+  }
+  $('length').textContent=n?'约 '+Math.round(c.deliveryLength()/100)+' 米':'';
+  $('itinerary').innerHTML=n?batchList():'选好订单后自动规划路线';
+  $('amount').textContent=active?'已送 '+c.deliveryDone()+'/'+n+' 单 · 已得 ¥'+c.deliveryPaid():n+' 单 · 预计 ¥'+c.deliveryTotal();
+  accept.textContent=active?'继续配送':'接单出发';
+  accept.disabled=!n;
+ }
+ if(!active){
+  $('orderChoices').onclick=e=>{
+   const btn=e.target.closest('[data-stop]');
+   if(btn){mask^=1<<Number(btn.dataset.stop);draw()}
+  };
+  $('allOrders').onclick=()=>{mask=c.deliverySize()===options.length?0:options.reduce((m,i)=>m|(1<<i),0);draw()};
+ }
+ accept.onclick=()=>{
+  if(active){dlg.close();return}
+  if(!riding||!c.deliveryAccept())return;
+  dlg.close();previousTarget=target;deliveryHUD();
+  if(!deliveryArrival()){
+   navigate(c.deliveryStop());
+   if(c.deliveryPhase())msg('已接 '+c.deliverySize()+' 单 · 到沧海餐厅统一取餐');
+  }
+ };
+ draw();
+}
 function toggleDelivery(){
  if(inside||dlg.open||arena?.active||!c)return;
- if(c.deliveryPhase())return endDelivery('已退出配送 · 本单不计费');
- if(!riding)return;
- if(!c.deliveryStart(Math.floor(Math.random()*65536)))return msg('暂无可接订单');
- previousTarget=target;
- deliveryHUD();
- if(!deliveryArrival()){
-  navigate(c.deliveryStop());
-  if(c.deliveryPhase())msg('前往沧海餐厅 · 进入标记范围自动取餐');
- }
+ if(c.deliveryPhase())return endDelivery('已退出 · 本趟已得 ¥'+c.deliveryPaid());
+ if(riding)ordersPanel();
 }
+$('fee').onclick=()=>{if(c.deliveryPhase())ordersPanel()};
 function deliveryArrival(){
  const stop=c.deliveryStop();
  if(stop<0||inside)return false;
+ const fee=c.deliveryFee();
  const event=c.deliveryArrive(stop,distance(here(),stations[stop]),+(!air&&ground<1.6));
  if(!event)return false;
  audio.play('ready');
- if(event===1){
-  navigate(c.deliveryStop());
-  if(c.deliveryPhase())msg('已取餐 · 送往'+places[c.deliveryStop()][0]);
+ if(event===2){
+  endDelivery('已送 '+c.deliveryDone()+' 单 +¥'+c.deliveryPaid()+' · 累计 ¥'+c.deliveryIncome());
  }else{
-  endDelivery('送达 +¥'+c.deliveryFee()+' · 共 '+c.deliveryCount()+' 单 · 累计 ¥'+c.deliveryIncome());
+  deliveryHUD();
+  navigate(c.deliveryStop());
+  if(c.deliveryPhase())msg((event===1?'已取餐':'送达 +¥'+fee)+' · 下一站 '+places[c.deliveryStop()][0]);
  }
  return true;
 }
-delivery.onclick=()=>{toggleDelivery();delivery.blur();view.focus()};
+
+delivery.onclick=()=>{toggleDelivery();if(!dlg.open){delivery.blur();view.focus()}};
 
 
 function navigate(i){
@@ -214,7 +267,7 @@ function planRoute(){
  return true;
 }
 function toggleAssist(){
- if(inside){msg('请按 F 离开教室再导航');return}
+ if(inside){msg('请按 E 离开教室再导航');return}
  if(assist){assist=false;routeCard();return}
  if(!route){openMap();return}
  if(riding||air||ground>1.6){msg('跟走仅限地面步行，骑车时请沿箭头行驶');return}
@@ -382,6 +435,7 @@ function keyDown(e){
  }
  if(launching)return;
  if(!dlg.open&&e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.altKey){challenge();return}
+ if(dlg.open&&panel==='batch'&&e.code==='KeyJ'&&!e.repeat&&!e.ctrlKey&&!e.altKey){$('acceptBatch').click();return}
  if(dlg.open&&e.code==='KeyM'&&panel==='map'&&document.activeElement!==$('search')&&!e.repeat){dlg.close();return}
  if(dlg.open||e.ctrlKey||e.altKey||!planner)return;
  if(e.code==='Space')e.preventDefault();
@@ -393,11 +447,11 @@ function keyDown(e){
   zoom=zoom<5?6.25:zoom<8?9:4.05;
   msg(zoom<5?'近距离视角':zoom<8?'标准视角':'远距离视角');
  }
- if(e.code==='KeyE')transfer();
+ if(e.code==='KeyF')transfer();
  if(e.code==='KeyJ')toggleDelivery();
  if(e.code==='KeyM')openMap();
  if(e.code==='KeyP')openSim();
- if(e.code==='KeyF'){if(inside)leaveRoom();else if(nearDist<12)info(nearest);else msg('前往地图中的站点查看信息')}
+ if(e.code==='KeyE'){if(inside)leaveRoom();else if(nearDist<12)info(nearest);else msg('前往地图中的站点查看信息')}
  if(e.code==='KeyR'){
   if(!inside)updateNear();
   teleport(nearest)
@@ -483,11 +537,11 @@ function openMap(){
 }
 function help(){
  if(mobile){
-  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推加速，左右转向，松手滑行，下拉刹车。上车后可点顶部「送外卖」，跟随箭头到餐厅取餐，再到目的地自动结算。停车后仍可步行送餐。快速移动或更换导航会取消本单。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
+  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推加速，左右转向，松手滑行，下拉刹车。上车后点顶部「送外卖」选单，统一取餐后按箭头逐站配送。点导航金额查看清单。停车后仍可步行送餐。快速移动或更换导航会取消未送订单。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
   $('homePad').onclick=()=>{dlg.close();keyDown({code:'KeyR'});keyUp({code:'KeyR'})};
   return;
  }
- dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 E 用车或随地停车。走远后按 E 可再次叫车。按住 W 逐渐加速，松开滑行。A / D 转向，S 制动，空格急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会停车并回到最近站点。</p><p>上车后按 J 或点「送外卖」接一单，再按 J 可退出。跟箭头靠近餐厅自动取餐，到达目的地获得模拟收入。停车后可步行送餐。快速移动或更换导航会取消本单。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，F 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
+ dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 F 用车或随地停车。走远后按 F 可再次叫车。按住 W 逐渐加速，松开滑行。A / D 转向，S 制动，空格急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会停车并回到最近站点。</p><p>上车后按 J 或点「送外卖」选择 1 至 9 单，再按 J 确认。到餐厅统一取餐，按最短顺序逐站送达。点导航金额查看清单。配送时按 J 退出，已送收入保留。停车后可步行送餐。快速移动或更换导航会取消未送订单。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，E 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
 }
 function enterRoom(i){
  if(c.deliveryPhase()){dlg.close();msg('请送达或退出配送后再进入教室');return}
@@ -568,7 +622,7 @@ let guideRide=false;
 function speedometer(){
  if(guideRide!==riding){
   guideRide=riding;deliveryHUD();
-  $('guide').innerHTML=riding?'<kbd>W</kbd>踩踏 · 松开滑行 <kbd>A D</kbd>转向 <kbd>S</kbd>制动 <kbd>空格</kbd>急刹 <kbd>E</kbd>停车':footGuide;
+  $('guide').innerHTML=riding?'<kbd>W</kbd>踩踏 · 松开滑行 <kbd>A D</kbd>转向 <kbd>S</kbd>制动 <kbd>空格</kbd>急刹 <kbd>F</kbd>停车':footGuide;
  }
  const mode=riding?'骑行 · '+(clock-contactTime<.18&&speed<.08?'受阻':motion.state):motion.state;
  const value=(speed*3.6).toFixed(1);
@@ -578,14 +632,14 @@ function speedometer(){
  $('progress').style.transform='scaleX('+Math.min(1,speed/(riding?LIMIT:RUN))+')';
 }
 function hud(){
- if(inside){$('loc').textContent='示例教室';$('hint').textContent='F　离开教室';$('clock').textContent=timeStr();return}
+ if(inside){$('loc').textContent='示例教室';$('hint').textContent='E　离开教室';$('clock').textContent=timeStr();return}
  updateNear();routeCard();drawMap(mini,false);
  if(panel==='map')drawMap($('big'),true);if(panel==='sim')stats();
  $('loc').textContent=nearDist<50?places[nearest][0]:'沧海校区';
  $('clock').textContent=timeStr();$('phase').textContent=(!rate?'已暂停':now<600?'早课时段':now<690?'上午课间':now<800?'午餐时段':now<1010?'下午课程':now<1100?'放学时段':'校园夜间')+' · '+rate+'×';
 
- $('hint').textContent=nearDist<12?'E　'+(riding?'就地停车':'用车')+'　 /　 F　站点信息':'';
- if(riding&&clock-contactTime<.6&&speed<.1)$('hint').textContent='前方受阻，按 A / D 调头　 /　 E 停车';
+ $('hint').textContent=nearDist<12?'F　'+(riding?'就地停车':'用车')+'　 /　 E　站点信息':'';
+ if(riding&&clock-contactTime<.6&&speed<.1)$('hint').textContent='前方受阻，按 A / D 调头　 /　 F 停车';
  racks.forEach((o,i)=>o.visible=c.bikes(i)>0)
 }
 let last=0,acc=0,hudTime=0;
@@ -646,7 +700,7 @@ async function init(){
   if(o.geometry.boundingBox.max.y>1.3&&!o.material.transparent)obstacles.push(o)
  });
  c.reset(now);teleport(0);heading=yaw;move(0);hud();renderer.render(scene,cam);
- $('load').remove();msg(mobile?'左侧摇杆移动 · 滑动画面环顾':'单击环顾 · WASD 移动 · E 用车 · B 彩趣赛 · H 帮助');requestAnimationFrame(frame);
+ $('load').remove();msg(mobile?'左侧摇杆移动 · 滑动画面环顾':'单击环顾 · WASD 移动 · F 用车 · B 彩趣赛 · H 帮助');requestAnimationFrame(frame);
 
 }
 init().catch(window.bootFailed);

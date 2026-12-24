@@ -110,7 +110,7 @@ export function player(kit=null){
   if(!riding&&!air)gait=(gait+m.distance/stride)%1;
   if(riding){
    spin=(spin-m.distance/.335)%(2*Math.PI);
-   if(m.pedalling)crank=(crank+m.distance*1.23+dt*.83*m.effort)%(2*Math.PI);
+   if(m.pedalling)crank=(crank+m.distance*1.23/(1+.005*m.speed*m.speed)+dt*.83*m.effort)%(2*Math.PI);
   }
   cycle.visible=riding;
   for(const w of cycle.wheels){w.rotation.order='YXZ';w.rotation.x=spin}

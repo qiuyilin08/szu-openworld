@@ -1,7 +1,7 @@
 // Metres, seconds and radians. The player faces local -Z.
 import {World, Body, Box, Vec3} from './cannon-es.js';
 
-export const WALK = 1.52, RUN = 5.05, LIMIT = 5.4, STEP = 1/120;
+export const WALK = 1.52, RUN = 5.05, LIMIT = 12.5, STEP = 1/120;
 export const ease = (a,b,k,dt) => a+(b-a)*(-Math.expm1(-k*dt));
 export const angleDelta = (to,from) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 const clamp = (n,lo,hi) => Math.min(hi,Math.max(lo,n));
@@ -75,11 +75,11 @@ export class Motion {
     const v=this.speed, {body}=this;
     const braking=input.stop||input.brake;
     this.pedalling=input.forward>0&&!braking;
-    this.effort=ease(this.effort,this.pedalling?Math.min(1,input.forward):0,this.pedalling?2.6:10,STEP);
+    this.effort=ease(this.effort,this.pedalling?Math.min(1,input.forward):0,this.pedalling?3.1:10,STEP);
 
     // Single-track steering. At speed the fork angle is limited by comfortable
     // lateral acceleration. A stationary rider can shuffle the bike around.
-    const maxSteer=Math.min(.56,Math.atan(4.1*wheelBase/(v*v+.4)));
+    const maxSteer=Math.min(.56,Math.atan((4.1+1.9*v/LIMIT)*wheelBase/(v*v+.4)));
     this.steer=ease(this.steer,input.turn*maxSteer,9,STEP);
     const omega=v*Math.tan(this.steer)/wheelBase;
     const shuffle=v<.18&&(!this.pedalling||this.contact) ? input.turn*(1-v/.18)*1.25 : 0;
@@ -101,10 +101,15 @@ export class Motion {
 
     // Tyre no-slip constraint projects the previous speed onto the steered
     // direction. Pedal force builds gradually and fades near cruising speed.
-    const resistance=.43+.021*v*v;
-    const thrust=this.pedalling?this.effort*(1.94-.90*(v/LIMIT)**2):0;
-    const brake=input.stop?4.45:input.brake?2.15:0;
-    const net=thrust-resistance-brake;
+    // Smooth launch, then progressively taper drive as drag rises.
+    // At speed, tight steering trades some forward speed for control.
+    const ratio=v/LIMIT;
+    const resistance=.57+.011*v*v;
+    const drive=2.54+.66*Math.min(1,v/4)-.53*ratio*ratio;
+    const thrust=this.pedalling?this.effort*drive:0;
+    const corner=Math.abs(input.turn)**2*Math.max(0,v-5)*.57;
+    const brake=input.stop?5.65:input.brake?3.05:0;
+    const net=thrust-resistance-brake-corner;
     body.velocity.set(fx*v,0,fz*v);
     body.quaternion.setFromAxisAngle(up,this.heading);
     this.force.set(fx,0,fz);
@@ -128,4 +133,6 @@ export class Motion {
       this.pedalling?(v<1?'起步':v>LIMIT-.12?'巡航':'加速'):this.speed>.02?'滑行':'停车';
   }
 }
+
+
 

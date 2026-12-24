@@ -81,7 +81,7 @@ export function touchControls(view,act,look,match){
   });
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(evt,e=>release(e.pointerId,evt!=='pointerup'));
  }
- for(const [element,code] of [[bike,'KeyE'],[camera,'KeyV'],[info,'KeyF'],[fill,'KeyR']])element.onclick=()=>act(code);
+ for(const [element,code] of [[bike,'KeyF'],[camera,'KeyV'],[info,'KeyE'],[fill,'KeyR']])element.onclick=()=>act(code);
  aim.onclick=()=>match()?.toggleAim();
  window.addEventListener('blur',state.clear);
  window.addEventListener('resize',state.clear);
