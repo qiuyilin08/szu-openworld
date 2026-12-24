@@ -109,8 +109,8 @@ export function player(kit=null){
   const stride=1.43+1.31*run;
   if(!riding&&!air)gait=(gait+m.distance/stride)%1;
   if(riding){
-   spin=(spin-m.distance/.335)%(2*Math.PI);
-   if(m.pedalling)crank=(crank+m.distance*1.23/(1+.005*m.speed*m.speed)+dt*.83*m.effort)%(2*Math.PI);
+   spin=(spin-m.wheelTravel/.335)%(2*Math.PI);
+   if(m.pedalling)crank=(crank+m.wheelTravel*1.23/(1+.005*m.speed*m.speed)+m.direction*dt*.83*m.effort)%(2*Math.PI);
   }
   cycle.visible=riding;
   for(const w of cycle.wheels){w.rotation.order='YXZ';w.rotation.x=spin}
@@ -119,12 +119,12 @@ export function player(kit=null){
   previousHeading=m.heading;
   bank=ease(bank,riding?0:Math.max(-.145,Math.min(.145,turnRate*run*.052)),10,dt);
   rig.rotation.z=riding?m.bank:bank;
-  rig.rotation.x=ease(rig.rotation.x,riding?(m.tilt||0):0,12,dt);
+  rig.rotation.x=riding&&air?m.pitch:ease(rig.rotation.x,riding?(m.tilt||0):0,12,dt);
   const walk=blend*(1-airMix),sway=Math.sin(gait*2*Math.PI);
   const bob=walk*(.038+.04*run)*sway*sway;
-  const lean=riding?-.30-.022*m.acceleration:-.045*walk-.165*run-.015*m.acceleration*walk;
+  const lean=riding?-.30-.022*m.acceleration-.22*m.lift:-.045*walk-.165*run-.015*m.acceleration*walk;
   body.position.set(riding?.012*Math.cos(crank):.023*sway*walk,
-    riding?1.047:.849+.004*Math.sin(idle*2.7)-.039*walk+bob-.045*airMix,
+    riding?1.047-.23*m.lift:.849+.004*Math.sin(idle*2.7)-.039*walk+bob-.045*airMix,
     riding?.051:0);
   body.rotation.x=lean;
   body.rotation.y=riding?0:Math.cos(gait*2*Math.PI)*walk*.088;

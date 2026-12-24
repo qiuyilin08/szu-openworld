@@ -12,7 +12,7 @@ const icons={
  load:'M20 10a8 8 0 1 0-1.3 7M20 4v6h-6',
 };
 export function touchControls(view,act,look,match){
- const state={f:0,s:0,power:0,looking:false,stop:false,clear(){},refresh(){}};
+ const state={f:0,s:0,power:0,sprint:false,looking:false,stop:false,clear(){},refresh(){}};
  if(!mobile)return state;
  const body=document.body;
  body.classList.add('touch');
@@ -40,16 +40,17 @@ export function touchControls(view,act,look,match){
   const d=Math.hypot(dx,dy),range=r.width*.354,unit=Math.min(d/range,1);
   const force=Math.max(0,(unit-.105)/.895);
   state.power=force;
+  state.sprint=dy< -r.width*(state.sprint ? .48 : .54);
   state.s=force*dx/(d||1);state.f=-force*dy/(d||1);
   thumb.style.transform='translate('+dx*unit*range/(d||1)+'px,'+dy*unit*range/(d||1)+'px)';
-  stick.classList.toggle('sprint',force>.72);
+  stick.classList.toggle('sprint',pad.classList.contains('riding')?state.sprint:force>.72);
  }
  function release(id,cancel){
   const p=pressed.get(id);if(!p)return;
   pressed.delete(id);
   const el=p.el;el.classList.remove('down');
   if(el===stick){
-   state.f=state.s=state.power=0;thumb.style.transform='';stick.classList.remove('sprint');
+   state.sprint=false;state.f=state.s=state.power=0;thumb.style.transform='';stick.classList.remove('sprint');
   }
   if(firing(el)&&![...pressed.values()].some(other=>firing(other.el)))match()?.use(false,cancel);
   if(el===brake)state.stop=false;
@@ -102,7 +103,9 @@ export function touchControls(view,act,look,match){
   pause.textContent=paused?'继续':'暂停';
   bike.hidden=!!arena||inside;
   camera.hidden=!!arena;info.hidden=!!arena||(!inside&&!near);
-  brake.hidden=!!arena||!riding;jump.hidden=!arena&&riding;
+  pad.classList.toggle('riding',riding&&!arena);
+  brake.hidden=!!arena||!riding;
+  label(jump,riding&&!arena?'兔跳':'跳跃');
   fire.hidden=!arena;fill.hidden=aim.hidden=id!==3;
   aim.classList.toggle('down',!!arena?.aiming);
   label(bike,riding?'停车':'用车');label(info,inside?'离开':'站点');

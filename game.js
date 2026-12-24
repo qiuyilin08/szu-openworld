@@ -128,11 +128,11 @@ function updateNear(){
 function transfer(){
  assist=false;align=false;updateNear();
  if(inside)return msg('请先离开教室');
- if(air)return msg('落地后可用车');
+ if(air)return msg(riding?'落地后可停车':'落地后可用车');
  if(riding){parkBike();msg('已停好 · 下次用车会自动来到身边');return}
  parked.userData.parked=parked.visible=false;riding=true;heading=yaw;speed=0;motion.reset(pos.x,pos.z,heading);
  audio.play('bike');
- msg(mobile?'上推加速，松手滑行 · 点停车下车':'W 踩踏 · S 制动 · F 随地停车')
+ msg(mobile?'上推骑行，推过外圈冲刺 · 下拉倒车':'W 骑行 · Shift 冲刺 · S 刹停后倒车 · 空格兔跳')
 }
 // The C module owns the current order and earnings. Navigation owns only
 // the displayed leg, so parking or remounting won't reset an order.
@@ -311,7 +311,7 @@ function routeCard(){
 }
 $('follow').onclick=()=>{toggleAssist();view.focus()};
 $('endRoute').onclick=()=>{navigate(-1);view.focus()};
-function tryMove(x,z,angle){
+function tryMove(x,z,angle,dir=1){
  if(inside){
   if(Math.abs(x)>5.5||Math.abs(z)>6.3||Math.abs(z)<3.2&&Math.abs(x)>1&&Math.abs(x)<4.9)return false;
   pos.x=x;pos.z=z;return true
@@ -322,12 +322,13 @@ function tryMove(x,z,angle){
  if(riding){
   if(!c.bikeStep(ground,h))return false;
   let rise=0;
-  // Keep the front tyre clear of walls, even when taking a corner.
+  // Check the leading tyre in either direction, including during hops.
   const a=Math.sin(angle),b=Math.cos(angle);
   for(const side of [-.145,.145]){
-   const next=surface(x-.73*a+side*b,z-.73*b-side*a,h);
+   const lead=dir>0 ? .79 : -.38;
+   const next=surface(x-lead*a+side*b,z-lead*b-side*a,h);
    if(next==null||!c.bikeStep(h,next))return false;
-   rise+=(next-h)*.5;
+   rise+=dir*(next-h)*.5;
   }
   motion.tilt=T.MathUtils.clamp(rise*.48,-.18,.18);
  }
@@ -337,7 +338,7 @@ let inside=false,back,room,heading=0,clock=0,camRange=5,shadowTime=-1;
 let lookTime=-10,contactTime=-10;
 function move(dt){
  const stick=pad.power>0;
- const forward=stick?(riding?Math.max(0,pad.f):pad.f):Number(keys.has('KeyW'))-Number(!riding&&keys.has('KeyS'));
+ const forward=stick?(riding&&Math.abs(pad.f)<.16?0:pad.f):Number(keys.has('KeyW'))-Number(keys.has('KeyS'));
  const turn=stick?-pad.s:Number(keys.has('KeyA'))-Number(keys.has('KeyD'));
  if((forward||turn)&&!riding)assist=align=false;
  if(route&&!riding&&(assist||align)&&!drag&&!pad.looking&&clock-lookTime>.75){
@@ -350,7 +351,8 @@ function move(dt){
  motion.advance(dt,{ride:riding,forward:guide?1:forward,turn,yaw:guide?.angle??yaw,air,
    run:keys.has('ShiftLeft')||keys.has('ShiftRight')||pad.power>.72,
    limit:guide?.limit??(stick?Math.min(RUN,pad.power*2.15+Math.max(0,pad.power-.72)*10.4):RUN),
-   brake:keys.has('KeyS')||pad.f<-.18,stop:keys.has('Space')||pad.stop},tryMove);
+   sprint:stick?pad.sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),
+   brake:keys.has('KeyW')&&keys.has('KeyS'),stop:keys.has('KeyX')||pad.stop},tryMove);
  speed=motion.speed;heading=motion.heading;
  if(riding){
   if(motion.blocked)contactTime=clock;
@@ -358,11 +360,15 @@ function move(dt){
    yaw+=angleDelta(heading,yaw)*(1-Math.exp(-dt*(turn?7:4)));
   }
  }
- if(air){
+ if(riding){
+  air=motion.hopTicks>0;
+  pos.y=ground+motion.lift;
+  if(motion.landed)audio.play('land');
+ }else if(air){
   pos.y+=vy*dt-8.5*dt*dt;vy-=17*dt;
   if(pos.y<=ground){audio.play('land');pos.y=ground;air=false;vy=0}
  }else pos.y=ease(pos.y,ground,18,dt);
- if(!air)audio.travel(motion.distance,speed,riding,riding&&(keys.has('KeyS')||keys.has('Space')||pad.stop||pad.f<-.18));
+ if(!air)audio.travel(motion.distance,speed,riding,riding&&motion.braking);
  hero.rotation.y=heading;hero.animate(dt,motion,riding,air,ground);
  const nextFov=57+(riding?speed*.9:Math.max(0,speed-1.55)*1.46);
  if(Math.abs(cam.fov-nextFov)>.005){
@@ -441,7 +447,11 @@ function keyDown(e){
  if(e.code==='Space')e.preventDefault();
  if(e.repeat)return;keys.add(e.code);
  if(['KeyW','KeyA','KeyS','KeyD','Space','Escape'].includes(e.code)){assist=align=false}
- if(e.code==='Space'&&!air&&!riding){vy=6.3;air=true;audio.play('jump')}
+ if(e.code==='Space'&&!air){
+  if(riding){if(!motion.hop())return}
+  else vy=6.3;
+  air=true;audio.play('jump');
+ }
  if(e.code==='KeyG')toggleAssist();
  if(e.code==='KeyV'){
   zoom=zoom<5?6.25:zoom<8?9:4.05;
@@ -537,11 +547,11 @@ function openMap(){
 }
 function help(){
  if(mobile){
-  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推加速，左右转向，松手滑行，下拉刹车。上车后点顶部「送外卖」选单，统一取餐后按箭头逐站配送。点导航金额查看清单。停车后仍可步行送餐。快速移动或更换导航会取消未送订单。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
+  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推骑行，向上拖出摇杆外圈冲刺，左右转向，松手滑行。下拉先刹停再倒车，点「兔跳」短暂腾空，按住「急刹」可只刹车。上车后点顶部「送外卖」选单，统一取餐后按箭头逐站配送。点导航金额查看清单。停车后仍可步行送餐。快速移动或更换导航会取消未送订单。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
   $('homePad').onclick=()=>{dlg.close();keyDown({code:'KeyR'});keyUp({code:'KeyR'})};
   return;
  }
- dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 F 用车或随地停车。走远后按 F 可再次叫车。按住 W 逐渐加速，松开滑行。A / D 转向，S 制动，空格急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会停车并回到最近站点。</p><p>上车后按 J 或点「送外卖」选择 1 至 9 单，再按 J 确认。到餐厅统一取餐，按最短顺序逐站送达。点导航金额查看清单。配送时按 J 退出，已送收入保留。停车后可步行送餐。快速移动或更换导航会取消未送订单。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，E 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
+ dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 F 用车或随地停车。走远后按 F 可再次叫车。W 骑行最高 25 km/h，W + Shift 加速冲刺至 45 km/h，松开滑行。A / D 转向，按住 S 先制动再倒车，倒车最高 10 km/h。空格兔跳，X 急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会停车并回到最近站点。</p><p>上车后按 J 或点「送外卖」选择 1 至 9 单，再按 J 确认。到餐厅统一取餐，按最短顺序逐站送达。点导航金额查看清单。配送时按 J 退出，已送收入保留。停车后可步行送餐。快速移动或更换导航会取消未送订单。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，E 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
 }
 function enterRoom(i){
  if(c.deliveryPhase()){dlg.close();msg('请送达或退出配送后再进入教室');return}
@@ -622,13 +632,13 @@ let guideRide=false;
 function speedometer(){
  if(guideRide!==riding){
   guideRide=riding;deliveryHUD();
-  $('guide').innerHTML=riding?'<kbd>W</kbd>踩踏 · 松开滑行 <kbd>A D</kbd>转向 <kbd>S</kbd>制动 <kbd>空格</kbd>急刹 <kbd>F</kbd>停车':footGuide;
+  $('guide').innerHTML=riding?'<kbd>W</kbd>骑行 <kbd>Shift</kbd>冲刺 <kbd>A D</kbd>转向 <kbd>S</kbd>刹车 / 倒车 <kbd>空格</kbd>兔跳 <kbd>X</kbd>急刹 <kbd>F</kbd>停车':footGuide;
  }
  const mode=riding?'骑行 · '+(clock-contactTime<.18&&speed<.08?'受阻':motion.state):motion.state;
- const value=(speed*3.6).toFixed(1);
+ const value=(riding&&motion.direction<0&&speed>.014?'−':'')+(speed*3.6).toFixed(1);
  if($('km').textContent!==value)$('km').textContent=value;
  if($('mode').textContent!==mode)$('mode').textContent=mode;
- $('speed').classList.toggle('brake',riding&&(keys.has('KeyS')||keys.has('Space')));
+ $('speed').classList.toggle('brake',riding&&motion.braking);
  $('progress').style.transform='scaleX('+Math.min(1,speed/(riding?LIMIT:RUN))+')';
 }
 function hud(){

@@ -1,7 +1,7 @@
 // Metres, seconds and radians. The player faces local -Z.
 import {World, Body, Box, Vec3} from './cannon-es.js';
 
-export const WALK = 1.52, RUN = 5.05, LIMIT = 12.5, STEP = 1/120;
+export const WALK = 1.52, RUN = 5.05, CRUISE = 25/3.6, REVERSE = 10/3.6, LIMIT = 45/3.6, STEP = 1/120;
 export const ease = (a,b,k,dt) => a+(b-a)*(-Math.expm1(-k*dt));
 export const angleDelta = (to,from) => Math.atan2(Math.sin(to-from),Math.cos(to-from));
 const clamp = (n,lo,hi) => Math.min(hi,Math.max(lo,n));
@@ -27,18 +27,22 @@ export class Motion {
     this.body.quaternion.setFromAxisAngle(up,heading);
     this.vx=this.vz=this.speed=this.effort=this.steer=this.bank=0;
     this.distance=this.pending=this.acceleration=0;
-    this.pedalling=this.blocked=this.contact=false;
+    this.pedalling=this.blocked=this.contact=this.braking=false;
+    this.direction=1;
+    this.changeDelay=this.hopTicks=this.lift=this.pitch=this.recovery=this.tilt=0;
     this.state='静止';
   }
   advance(seconds,control,accept){
     this.pending+=seconds;
-    this.distance=0;
-    this.blocked=false;
+    this.distance=this.wheelTravel=0;
+    this.blocked=this.landed=false;
     while(this.pending+1e-10>=STEP){
       const x=this.x, z=this.z, before=this.speed;
       if(control.ride)this.ride(control,accept);
       else this.walk(control,accept);
-      this.distance+=Math.hypot(this.x-x,this.z-z);
+      const travel=Math.hypot(this.x-x,this.z-z);
+      this.distance+=travel;
+      this.wheelTravel+=this.direction*travel;
       this.acceleration=ease(this.acceleration,clamp((this.speed-before)/STEP,-5,3),9,STEP);
       this.pending-=STEP;
     }
@@ -71,55 +75,72 @@ export class Motion {
     }
     this.state=air?'腾空':this.speed<.05?'站立':this.speed>2.15?'奔跑':'步行';
   }
+  hop(){
+    if(this.hopTicks||this.recovery>0)return false;
+    this.hopTicks=48; // 0.4 s at the fixed 120 Hz physics step
+    return true;
+  }
   ride(input,accept){
-    const v=this.speed, {body}=this;
-    const braking=input.stop||input.brake;
-    this.pedalling=input.forward>0&&!braking;
-    this.effort=ease(this.effort,this.pedalling?Math.min(1,input.forward):0,this.pedalling?3.1:10,STEP);
+    const v=this.speed,{body}=this;
+    const flying=this.hopTicks>0;
+    if(flying){
+      const t=1-(--this.hopTicks)/48;
+      this.lift=4*.32*t*(1-t);
+      this.pitch=.13*Math.sin(2*Math.PI*t);
+      if(!this.hopTicks){this.landed=true;this.recovery=.16;this.pitch=0}
+    }else this.recovery=Math.max(0,this.recovery-STEP);
 
-    // Single-track steering. At speed the fork angle is limited by comfortable
-    // lateral acceleration. A stationary rider can shuffle the bike around.
+    // Speed stays non-negative for the camera and HUD. The drive direction
+    // only changes at rest, so reversing never snaps the heading or velocity.
+    const request=Math.sign(input.forward);
+    if(!request||request===this.direction)this.changeDelay=0;
+    if(!flying&&request&&v===0&&!input.stop&&!input.brake){
+      if(this.changeDelay>0)this.changeDelay=Math.max(0,this.changeDelay-STEP);
+      else this.direction=request;
+    }
+    const dir=this.direction,opposing=request!==0&&request!==dir;
+    const braking=!flying&&(input.stop||input.brake||opposing);
+    if(opposing&&v>0&&!flying)this.changeDelay=.16;
+    const sprint=dir>0&&input.sprint&&request>0;
+    const cap=dir<0?REVERSE:sprint?LIMIT:CRUISE;
+    this.braking=!!braking;
+    this.pedalling=!!request&&!braking&&!flying&&v<=cap;
+    this.effort=ease(this.effort,this.pedalling?Math.min(1,Math.abs(input.forward)):0,
+      this.pedalling?(sprint?3.35:2.8):11,STEP);
+
     const maxSteer=Math.min(.56,Math.atan((4.1+1.9*v/LIMIT)*wheelBase/(v*v+.4)));
     this.steer=ease(this.steer,input.turn*maxSteer,9,STEP);
-    const omega=v*Math.tan(this.steer)/wheelBase;
-    const shuffle=v<.18&&(!this.pedalling||this.contact) ? input.turn*(1-v/.18)*1.25 : 0;
-    this.heading+=(omega+shuffle)*STEP;
-    this.bank=ease(this.bank,clamp(Math.atan(v*omega/9.81)*.8,-.32,.32),7,STEP);
-    const fx=-Math.sin(this.heading), fz=-Math.cos(this.heading);
-    if(this.contact && this.pedalling && v===0){
-      // Recheck the front tyre before applying drive. Steer at a walking
-      // pivot until the wheel has cleared the obstacle.
-      if(!accept(this.x,this.z,this.heading)){
-        this.blocked=true;
-        this.state='受阻';
-        this.pedalling=false;
-        this.effort=0;
-        return;
-      }
-
+    const omega=dir*v*Math.tan(this.steer)/wheelBase;
+    const shuffle=v<.18&&(!request||this.contact)?input.turn*(1-v/.18)*1.25:0;
+    if(!flying)this.heading+=(omega+shuffle)*STEP;
+    this.bank=ease(this.bank,clamp(Math.atan(dir*v*omega/9.81)*.8,-.32,.32),7,STEP);
+    const fx=-dir*Math.sin(this.heading),fz=-dir*Math.cos(this.heading);
+    if(this.contact&&this.pedalling&&v===0&&!accept(this.x,this.z,this.heading,dir)){
+      this.blocked=true;
+      this.state='受阻';this.pedalling=false;this.effort=0;
+      return;
     }
 
-    // Tyre no-slip constraint projects the previous speed onto the steered
-    // direction. Pedal force builds gradually and fades near cruising speed.
-    // Smooth launch, then progressively taper drive as drag rises.
-    // At speed, tight steering trades some forward speed for control.
-    const ratio=v/LIMIT;
+    const ratio=v/cap;
     const resistance=.57+.011*v*v;
-    const drive=2.54+.66*Math.min(1,v/4)-.53*ratio*ratio;
+    const drive=dir<0?1.89-.52*ratio*ratio:sprint?
+      2.78+.78*Math.min(1,v/4)-.62*ratio*ratio:
+      2.25+.28*Math.min(1,v/3)-.97*ratio*ratio;
     const thrust=this.pedalling?this.effort*drive:0;
     const corner=Math.abs(input.turn)**2*Math.max(0,v-5)*.57;
-    const brake=input.stop?5.65:input.brake?3.05:0;
-    const net=thrust-resistance-brake-corner;
+    const brake=input.stop?5.65:braking?3.05:0;
+    // On releasing Shift, coast smoothly down to cruise instead of clamping.
+    const net=flying?0:thrust-resistance-brake-corner;
     body.velocity.set(fx*v,0,fz*v);
     body.quaternion.setFromAxisAngle(up,this.heading);
     this.force.set(fx,0,fz);
-    this.force.scale(body.mass*clamp(net,-v/STEP,(LIMIT-v)/STEP),this.force);
+    this.force.scale(body.mass*clamp(net,-v/STEP,Math.max(0,cap-v)/STEP),this.force);
     body.applyForce(this.force);
     this.world.step(STEP);
-    this.speed=clamp(body.velocity.x*fx+body.velocity.z*fz,0,LIMIT);
+    this.speed=clamp(body.velocity.x*fx+body.velocity.z*fz,0,Math.max(cap,v));
     if(this.speed<1e-6)this.speed=0;
     const {x,z}=body.position;
-    if(this.speed>0&&!accept(x,z,this.heading)){
+    if(this.speed>0&&!accept(x,z,this.heading,dir)){
       body.position.set(this.x,0,this.z);
       body.velocity.setZero();
       this.speed=this.effort=0;
@@ -129,10 +150,9 @@ export class Motion {
       if(this.speed>.22)this.contact=false;
       this.x=x;this.z=z;
     }
-    this.state=this.blocked?'受阻':braking&&v>.02?(input.stop?'急刹':'制动'):
-      this.pedalling?(v<1?'起步':v>LIMIT-.12?'巡航':'加速'):this.speed>.02?'滑行':'停车';
+    this.state=this.hopTicks?'兔跳':this.blocked?'受阻':braking&&v>.02?(input.stop?'急刹':'制动'):
+      dir<0&&this.speed>.02?'倒车':sprint?'冲刺':this.pedalling?(v<1?'起步':v>cap-.12?'巡航':'加速'):
+      this.speed>.02?'滑行':'停车';
   }
 }
-
-
 
