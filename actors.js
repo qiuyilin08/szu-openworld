@@ -61,6 +61,19 @@ export function player(kit=null){
  box(body,navy,0,.33,.204,.397,.508,.195);oval(body,navy,0,.557,.194,.2,.099,.103);
  box(body,0x36546b,0,.218,.312,.343,.205,.065);box(body,gold,0,.414,.306,.174,.075,.013);
  box(body,white,0,.232,.349,.105,.019,.01);box(body,mint,0,.125,.35,.315,.018,.009);
+ if(!kit){
+  const cargo=joint(body,0,.327,.333);cargo.visible=false;root.cargo=cargo;
+  box(cargo,0xffab22,0,0,0,.55,.49,.425);
+  box(cargo,navy,0,.172,0,.567,.036,.438);
+  box(cargo,0xffc442,0,.227,0,.568,.084,.44);
+  box(cargo,navy,0,-.214,0,.561,.06,.435);
+  box(cargo,white,0,-.149,.215,.502,.024,.01);
+  // Takeaway bag emblem on the insulated box.
+  box(cargo,navy,0,-.011,.216,.202,.135,.015);
+  for(const side of [-1,1])box(cargo,navy,.042*side,.078,.216,.019,.065,.015);
+  box(cargo,navy,0,.111,.216,.104,.019,.015);
+  box(cargo,white,0,-.013,.226,.106,.021,.01);
+ }
  const cycle=kit?new T.Group():bike();cycle.position.z=-.23;rig.add(cycle);
  if(kit){
   cycle.wheels=[];cycle.pedals=[];

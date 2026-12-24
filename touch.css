@@ -131,3 +131,30 @@ html.handheld :is(.hud,#route,#msg,#hint){z-index:1}
  .touch #chain{left:calc(var(--l) + 117px)}
  #touchPad #padFireLeft{bottom:calc(var(--b) + var(--pad) + 16px)}
 }
+
+#tools #delivery:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#ffca63;color:#202b35;font-weight:700;white-space:nowrap}
+#tools #delivery[aria-pressed=true]{background:#ffdfaa;color:#68360c}
+#tools #delivery:hover{background:#ffe4a6}
+#delivery kbd{background:#172d4130;color:inherit;margin:0}
+#fee{align-self:center;color:#ffcf73;white-space:nowrap;font-size:16px}
+.touch #delivery kbd{display:none}
+.touch #routeButtons{align-items:center}
+@media (orientation:portrait),(max-width:590px){
+ .touch #tools #delivery{position:absolute;right:0;top:52px;min-width:88px;box-shadow:0 2px 7px #0003}
+}
+@media (max-width:670px) and (orientation:landscape){
+ .touch #tools #delivery svg{display:none}
+}
+
+@media (orientation:portrait){
+ .touch #tools #delivery{right:0;min-width:92px}
+ .touch:has(#delivery:not([hidden])) #speed{right:calc(var(--r) + 103px)}
+}
+@media (orientation:portrait) and (max-width:420px){
+ .touch:has(#delivery:not([hidden])) #brand{display:none}
+ .touch:has(#delivery:not([hidden])) #speed{left:calc(var(--l) + clamp(70px,20vmin,94px) + 12px);right:auto}
+}
+@media (orientation:landscape) and (max-width:590px){
+ .touch #tools #delivery{top:48px;min-width:0}
+ .touch #route{top:calc(var(--t) + 94px)}
+}

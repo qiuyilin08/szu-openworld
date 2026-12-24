@@ -111,12 +111,15 @@ function parkBike(){
  audio.play('park');
 }
 function teleport(i){
+ const hadOrder=c.deliveryPhase();
+ if(hadOrder)endDelivery('已退出配送',false);
  if(inside)leaveRoom();
  if(riding)parkBike();
  let [x,z]=stations[i];ground=floor(x,z);pos.set(x,ground,z);vy=speed=0;air=false;pitch=.222;zoom=6.25;
  lookTime=contactTime=-10;
  yaw=[-.91,2.64,2.41,-2.85,0,-1.22,-1.12,1.85,.6,3][i];
  heading=yaw;motion.reset(x,z,heading);updateNear();assist=align=false;if(target>=0)navigate(target);daylight()
+ if(hadOrder)msg('已快速移动 · 本单已取消')
 }
 function updateNear(){
  nearDist=1e5;
@@ -131,7 +134,63 @@ function transfer(){
  audio.play('bike');
  msg(mobile?'上推加速，松手滑行 · 点停车下车':'W 踩踏 · S 制动 · E 随地停车')
 }
+// The C module owns the current order and earnings. Navigation owns only
+// the displayed leg, so parking or remounting won't reset an order.
+let previousTarget=-1;
+const delivery=$('delivery');
+function deliveryHUD(){
+ const phase=c.deliveryPhase();
+ delivery.hidden=inside||(!riding&&!phase);
+ delivery.setAttribute('aria-pressed',String(!!phase));
+ $('deliveryText').textContent=phase?'退出配送':'送外卖';
+ hero.cargo.visible=!!phase;
+ $('endRoute').hidden=!!phase;
+ $('fee').hidden=!phase;
+ $('fee').textContent='¥'+c.deliveryFee();
+ delivery.title=(phase?'退出配送':'接一单外卖')+' · 已送 '+c.deliveryCount()+' 单 · 累计 ¥'+c.deliveryIncome();
+}
+function endDelivery(note,restore=true){
+ const resume=restore?previousTarget:-1;
+ previousTarget=-1;
+ c.deliveryCancel();
+ navigate(resume);
+ deliveryHUD();
+ msg(note);
+}
+function toggleDelivery(){
+ if(inside||dlg.open||arena?.active||!c)return;
+ if(c.deliveryPhase())return endDelivery('已退出配送 · 本单不计费');
+ if(!riding)return;
+ if(!c.deliveryStart(Math.floor(Math.random()*65536)))return msg('暂无可接订单');
+ previousTarget=target;
+ deliveryHUD();
+ if(!deliveryArrival()){
+  navigate(c.deliveryStop());
+  if(c.deliveryPhase())msg('前往沧海餐厅 · 进入标记范围自动取餐');
+ }
+}
+function deliveryArrival(){
+ const stop=c.deliveryStop();
+ if(stop<0||inside)return false;
+ const event=c.deliveryArrive(stop,distance(here(),stations[stop]),+(!air&&ground<1.6));
+ if(!event)return false;
+ audio.play('ready');
+ if(event===1){
+  navigate(c.deliveryStop());
+  if(c.deliveryPhase())msg('已取餐 · 送往'+places[c.deliveryStop()][0]);
+ }else{
+  endDelivery('送达 +¥'+c.deliveryFee()+' · 共 '+c.deliveryCount()+' 单 · 累计 ¥'+c.deliveryIncome());
+ }
+ return true;
+}
+delivery.onclick=()=>{toggleDelivery();delivery.blur();view.focus()};
+
+
 function navigate(i){
+ if(c.deliveryPhase()&&i!==c.deliveryStop()){
+  previousTarget=-1;c.deliveryCancel();deliveryHUD();
+ }
+
  clearTimeout(alertTimer);$('msg').textContent='';
  assist=align=false;stalledOnce=false;
  target=i;route=null;
@@ -147,6 +206,7 @@ function planRoute(){
  lastPlan=clock;stall=best=0;
  plannedFrom=here();route=planner.plan(plannedFrom,stations[target]);
  if(!route||route.total<.01){
+  if(c.deliveryPhase()){endDelivery('此处无法规划配送路线，请到地面重试');return false}
   const note=distance(here(),stations[target])<3?'已到达 · '+places[target][0]:'请先回到地面步道再导航';
   navigate(-1);msg(note);return false;
  }
@@ -167,7 +227,9 @@ function updateRoute(dt){
  if(!route||inside)return;
  const p=here();
  route.update(p);
- if(distance(p,stations[target])<3&&ground<1.6){
+ if(c.deliveryPhase()){
+  if(deliveryArrival())return;
+ }else if(distance(p,stations[target])<3&&ground<1.6){
   const dest=places[target][0];navigate(-1);audio.play('ready');msg('已到达 · '+dest);return;
  }
  if(ground>1.6){assist=false;return}
@@ -188,7 +250,8 @@ function routeCard(){
  const [instruction,angle]=route.instruction(here(),yaw);
  $('direction').style.transform='rotate('+(-angle)+'rad)';
  $('turn').textContent=ground>1.6?'请先下到地面':instruction;
- $('destination').textContent=places[target][0]+' · '+Math.ceil(route.total-route.progress+route.offset)+' 米';
+ const phase=c.deliveryPhase();
+ $('destination').textContent=(phase===1?'取餐 · ':phase===2?'送餐 · ':'')+places[target][0]+' · '+Math.ceil(route.total-route.progress+route.offset)+' 米';
  $('follow').hidden=riding;
  $('follow').classList.toggle('on',assist);
  $('follow').textContent=(mobile?'':'G  ')+(assist?'停止跟走':'自动跟走');
@@ -331,6 +394,7 @@ function keyDown(e){
   msg(zoom<5?'近距离视角':zoom<8?'标准视角':'远距离视角');
  }
  if(e.code==='KeyE')transfer();
+ if(e.code==='KeyJ')toggleDelivery();
  if(e.code==='KeyM')openMap();
  if(e.code==='KeyP')openSim();
  if(e.code==='KeyF'){if(inside)leaveRoom();else if(nearDist<12)info(nearest);else msg('前往地图中的站点查看信息')}
@@ -419,13 +483,14 @@ function openMap(){
 }
 function help(){
  if(mobile){
-  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推加速，左右转向，松手滑行，下拉刹车。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
+  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推加速，左右转向，松手滑行，下拉刹车。上车后可点顶部「送外卖」，跟随箭头到餐厅取餐，再到目的地自动结算。停车后仍可步行送餐。快速移动或更换导航会取消本单。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
   $('homePad').onclick=()=>{dlg.close();keyDown({code:'KeyR'});keyUp({code:'KeyR'})};
   return;
  }
- dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 E 用车或随地停车。走远后按 E 可再次叫车。按住 W 逐渐加速，松开滑行。A / D 转向，S 制动，空格急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会自动还车并回到最近站点。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，F 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
+ dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 E 用车或随地停车。走远后按 E 可再次叫车。按住 W 逐渐加速，松开滑行。A / D 转向，S 制动，空格急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会停车并回到最近站点。</p><p>上车后按 J 或点「送外卖」接一单，再按 J 可退出。跟箭头靠近餐厅自动取餐，到达目的地获得模拟收入。停车后可步行送餐。快速移动或更换导航会取消本单。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，F 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
 }
 function enterRoom(i){
+ if(c.deliveryPhase()){dlg.close();msg('请送达或退出配送后再进入教室');return}
  if(riding){msg('请先停车');return}
  if(!room){
   room=new T.Group();scene.add(room);
@@ -502,7 +567,7 @@ const footGuide=$('guide').innerHTML;
 let guideRide=false;
 function speedometer(){
  if(guideRide!==riding){
-  guideRide=riding;
+  guideRide=riding;deliveryHUD();
   $('guide').innerHTML=riding?'<kbd>W</kbd>踩踏 · 松开滑行 <kbd>A D</kbd>转向 <kbd>S</kbd>制动 <kbd>空格</kbd>急刹 <kbd>E</kbd>停车':footGuide;
  }
  const mode=riding?'骑行 · '+(clock-contactTime<.18&&speed<.08?'受阻':motion.state):motion.state;
