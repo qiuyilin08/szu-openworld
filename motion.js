@@ -1,5 +1,5 @@
 // Metres, seconds and radians. The player faces local -Z.
-import {World, Body, Box, Vec3} from './cannon-es.js';
+import {World, Body, Box, Vec3} from './cannon-es.js?v=014-a72ec264b';
 
 export const WALK = 1.52, RUN = 5.05, CRUISE = 25/3.6, REVERSE = 10/3.6, LIMIT = 45/3.6, STEP = 1/120;
 export const ease = (a,b,k,dt) => a+(b-a)*(-Math.expm1(-k*dt));
@@ -39,7 +39,7 @@ export class Motion {
     while(this.pending+1e-10>=STEP){
       const x=this.x, z=this.z, before=this.speed;
       if(control.ride)this.ride(control,accept);
-      else this.walk(control,accept);
+      else {this.walk(control,accept);this.rider?.staminaStep(0)}
       const travel=Math.hypot(this.x-x,this.z-z);
       this.distance+=travel;
       this.wheelTravel+=this.direction*travel;
@@ -101,7 +101,7 @@ export class Motion {
     const dir=this.direction,opposing=request!==0&&request!==dir;
     const braking=!flying&&(input.stop||input.brake||opposing);
     if(opposing&&v>0&&!flying)this.changeDelay=.16;
-    const sprint=dir>0&&input.sprint&&request>0;
+    const sprint=dir>0&&input.sprint&&request>0&&!braking&&!this.rider?.bikeCooldown();
     const cap=dir<0?REVERSE:sprint?LIMIT:CRUISE;
     this.braking=!!braking;
     this.pedalling=!!request&&!braking&&!flying&&v<=cap;
@@ -116,7 +116,7 @@ export class Motion {
     this.bank=ease(this.bank,clamp(Math.atan(dir*v*omega/9.81)*.8,-.32,.32),7,STEP);
     const fx=-dir*Math.sin(this.heading),fz=-dir*Math.cos(this.heading);
     if(this.contact&&this.pedalling&&v===0&&!accept(this.x,this.z,this.heading,dir)){
-      this.blocked=true;
+      this.blocked=true;this.rider?.staminaStep(0);
       this.state='受阻';this.pedalling=false;this.effort=0;
       return;
     }
@@ -126,7 +126,7 @@ export class Motion {
     const drive=dir<0?1.89-.52*ratio*ratio:sprint?
       2.78+.78*Math.min(1,v/4)-.62*ratio*ratio:
       2.25+.28*Math.min(1,v/3)-.97*ratio*ratio;
-    const thrust=this.pedalling?this.effort*drive:0;
+    const thrust=this.pedalling?this.effort*drive*(dir>0?(this.rider?.bikePower()??1):1):0;
     const corner=Math.abs(input.turn)**2*Math.max(0,v-5)*.57;
     const brake=input.stop?5.65:braking?3.05:0;
     // On releasing Shift, coast smoothly down to cruise instead of clamping.
@@ -150,6 +150,7 @@ export class Motion {
       if(this.speed>.22)this.contact=false;
       this.x=x;this.z=z;
     }
+    this.rider?.staminaStep(+(sprint&&this.pedalling));
     this.state=this.hopTicks?'兔跳':this.blocked?'受阻':braking&&v>.02?(input.stop?'急刹':'制动'):
       dir<0&&this.speed>.02?'倒车':sprint?'冲刺':this.pedalling?(v<1?'起步':v>cap-.12?'巡航':'加速'):
       this.speed>.02?'滑行':'停车';

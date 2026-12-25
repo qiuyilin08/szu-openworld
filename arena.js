@@ -1,6 +1,6 @@
-import {audio} from './audio.js';
-import * as T from './three.js';
-import {court,lights,runner,paintToy,colours,equipment} from './neon.js';
+import {audio} from './audio.js?v=014-a72ec264b';
+import * as T from './three.js?v=014-a72ec264b';
+import {court,lights,runner,paintToy,colours,equipment} from './neon.js?v=014-a72ec264b';
 
 const $=id=>document.getElementById(id);
 const names=['','玩具拳套','玩具武士刀 · 泡棉','玩具 AK-47 · 彩弹','彩色玩具手榴弹'];

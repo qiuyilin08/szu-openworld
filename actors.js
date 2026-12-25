@@ -1,5 +1,5 @@
-import {ease,angleDelta,WALK,RUN} from './motion.js';
-import * as T from './three.js';
+import {ease,angleDelta,WALK,RUN} from './motion.js?v=014-a72ec264b';
+import * as T from './three.js?v=014-a72ec264b';
 const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,12,9),cyl=new T.CylinderGeometry(1,1,1,9),cache=new Map();
 function add(o,geo,c,x,y,z,w,h,d){
  if(!cache.has(c)) cache.set(c,new T.MeshLambertMaterial({color:c}));
@@ -11,7 +11,7 @@ function bar(o,a,b,c,r=.026){
  let m=add(o,cyl,c,...u.lerp(v,.5).toArray(),r,d.length(),r);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());return m
 }
 const navy=0x192d46, white=0xfffcf0,skin=0xd89970,hair=0x271c20,gold=0xffad39,mint=0x38c5a5;
-export function bike(){
+function cityBike(){
  let o=new T.Group();o.wheels=[];
  for(let s of [-1,1]){
   let w=new T.Group();w.position.set(0,.335,s*.56);o.add(w);o.wheels.push(w);
@@ -31,6 +31,178 @@ export function bike(){
  }
  return o
 }
+// Each mounted or parked bicycle owns its geometry. Station bikes stay stock.
+export function bike(){
+ const bike=new T.Group(),base=cityBike();
+ bike.add(base);
+ let pro;
+ bike.equip=id=>{
+  if(id===10&&!pro){pro=roadModel();bike.add(pro)}
+  base.visible=id!==10;
+  if(pro)pro.visible=id===10;
+  const active=base.visible?base:pro;
+  bike.wheels=active.wheels;bike.pedals=active.pedals;
+ };
+ bike.equip(9);return bike;
+}
+function roadModel(){
+ const o=new T.Group(),carbon=0x142032,red=0xff4026,hot=0xff9750,alloy=0x849ab4;
+ o.wheels=[];o.pedals=[];
+ const ring=(p,y,z,r,t,c,x=0)=>{const m=add(p,new T.TorusGeometry(r,t,8,52),c,x,y,z,1,1,1);m.rotation.y=Math.PI/2;return m};
+ const beam=(a,b,c,w,h)=>{const m=bar(o,a,b,c,w);m.scale.z=h;return m};
+ for(const s of [-1,1]){
+  const w=joint(o,0,.335,s*.56);o.wheels.push(w);
+  ring(w,0,0,.323,.015,0x10141c);ring(w,0,0,.293,.023,carbon).scale.z=.65;
+  ring(w,0,0,.31,.0035,hot);ring(w,0,0,.081,.007,alloy,.04);
+  for(let i=0;i<10;i++)box(w,0x536580,0,0,0,.005,.55,.005).rotation.x=i*Math.PI/10;
+  for(let i=0;i<3;i++){
+   let a=i*Math.PI*2/3;
+   for(let j=0;j<4;j++,a+=.051)box(w,j?white:red,0,.292*Math.cos(a),.292*Math.sin(a),.036,.026,.01).rotation.x=a;
+  }
+  bar(w,[-.057,0,0],[.057,0,0],red,.023);
+  const x=.048*s;
+  beam([x,.335,-.56],[0,.71,-.414],red,.017,.028);
+  beam([x,.335,.56],[0,.705,.163],carbon,.014,.016);
+  beam([x,.335,.56],[x,.36,.02],carbon,.013,.024);
+  const crank=joint(o,s*.087,.36,.02);
+  box(crank,carbon,0,.085,0,.03,.17,.022);
+  o.pedals.push([crank,box(crank,carbon,.048*s,.17,0,.12,.027,.085)]);
+  // Curved drop bars with brake hoods and coloured tape
+  const handle=[[.07,1.12,-.29],[.225,1.12,-.3],[.26,1.15,-.38],[.265,1.09,-.445],[.265,1,-.421],[.265,.985,-.286]];
+  const path=new T.CatmullRomCurve3(handle.map(([x,y,z])=>new T.Vector3(s*x,y,z)));
+  add(o,new T.TubeGeometry(path,22,.018,8,false),carbon,0,0,0,1,1,1);
+  bar(o,[.26*s,1.15,-.38],[.26*s,1.185,-.423],red,.021);
+  bar(o,[.265*s,.985,-.32],[.265*s,.985,-.286],red,.019);
+ }
+ beam([0,.36,.02],[0,.76,-.395],red,.034,.052);
+ beam([0,.36,.02],[0,.82,.196],red,.027,.044);
+ beam([0,.80,.19],[0,.872,-.36],red,.029,.021);
+ beam([0,.71,-.414],[0,.922,-.35],carbon,.034,.048);
+ beam([0,.91,-.35],[0,1.12,-.29],carbon,.02,.022);
+ bar(o,[-.09,1.12,-.29],[.09,1.12,-.29],carbon,.018);
+ bar(o,[0,.81,.19],[0,.947,.254],carbon,.021);
+ oval(o,carbon,0,.958,.255,.086,.029,.158);
+ for(const s of [-1,1]){
+  for(let i=0;i<3;i++){
+   const t=i*.07;
+   bar(o,[s*.035,.475+t,-.098-t],[s*.035,.53+t,-.154-t],i===2?hot:white,.009);
+  }
+  bar(o,[.065,.36+s*.091,.02],[.065,.335+s*.042,.56],alloy,.004);
+ }
+ ring(o,.36,.02,.093,.012,carbon,.065);ring(o,.335,.56,.041,.01,carbon,.065);
+ return o;
+}
+function hairstyles(anchor){
+ const groups=Array.from({length:4},()=>joint(anchor,0,0,0));
+ const [base,punk,wave,crop]=groups;
+ oval(base,hair,0,.85,.009,.177,.173,.166);oval(base,hair,0,.772,.069,.161,.147,.105);
+ oval(punk,0x38164d,0,.862,.01,.179,.164,.178);
+ for(let i=0;i<17;i++){
+  const a=i*2.4,x=Math.cos(a),z=Math.sin(a),r=i<10?.12:.065;
+  const p=new T.Vector3(r*x,.915,r*z),tip=new T.Vector3(x*(r+.135)+.065,1.075+(i%4)*.046,z*(r+.103));
+  const axis=tip.clone().sub(p);
+  const m=add(punk,new T.ConeGeometry(.083,axis.length(),7),[0x942dea,0xf22682,0xe037d6,0x5923ab][i%4],...p.lerp(tip,.5).toArray(),1,1,1);
+  m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
+ }
+ for(const s of [-1,1])oval(punk,0xf53187,s*.157,.801,-.063,.036,.123,.053).rotation.z=s*.28;
+ oval(wave,0xc67c27,0,.872,.029,.192,.171,.18);
+ for(let i=-4;i<=4;i++){
+  const a=i*.48,tint=[0xffc253,0xf4ad41,0xffcf6c][(i+6)%3];
+  const path=Array.from({length:11},(_,j)=>{
+   const r=j===0?.046:j===1?.102:.158+.015*Math.sin(j*1.5+i*.15);
+   const b=a+.105*Math.sin(j*1.21+i*.21);
+   const y= .978-j*.051+.02*Math.cos(i);
+   return new T.Vector3(Math.sin(b)*r,y,Math.cos(b)*r+.029+.024*Math.cos(j*1.45));
+  });
+  add(wave,new T.TubeGeometry(new T.CatmullRomCurve3(path),32,.059,9,false),tint,0,0,0,1,1,1);
+  for(const end of [path[0],path[10]])oval(wave,tint,...end.toArray(),.059,.063,.059);
+ }
+ for(const s of [-1,1])oval(wave,0xffce65,s*.084,.917,-.104,.11,.066,.079).rotation.z=-s*.53;
+ add(crop,new T.SphereGeometry(1,24,10,0,Math.PI*2,0,1.34),0x27252a,0,.79,-.019,.17,.204,.162);
+ oval(crop,0x292631,0,.812,.047,.161,.138,.117);
+ return groups;
+}
+// Wardrobe pieces follow each joint, including shoes and jacket cuffs.
+function wardrobe(body,arms,legs){
+ const sets=[];
+ for(let id=5;id<=8;id++){
+  const parts=[],attach=p=>{let g=joint(p,0,0,0);parts.push(g);return g};
+  const top=attach(body),school=id===5,dress=id===6,rock=id===7;
+  const blue=0x1257c4,ink=0x192134,wine=0xa50f46,metal=0xffce72;
+  const cloth=school?white:dress?wine:rock?0x1c1b28:ink;
+  const pants=school?0x123886:dress?0x37223a:rock?0x13141e:ink;
+  oval(top,cloth,0,.32,0,.255,.346,.17);
+  box(top,cloth,0,.25,0,.414,.42,.278);
+  oval(top,pants,0,.025,0,.233,.121,.154);
+  if(school){
+   oval(top,blue,0,.529,0,.266,.132,.179);
+   box(top,blue,0,.47,0,.433,.106,.302);
+   box(top,blue,0,.262,-.168,.012,.422,.01);
+   oval(top,white,-.127,.515,-.153,.033,.033,.013);
+   oval(top,blue,-.127,.515,-.165,.021,.021,.008);
+   box(top,blue,0,.064,0,.434,.056,.298);
+  }else if(dress){
+   const skirt=joint(top,0,.147,0);
+   add(skirt,new T.CylinderGeometry(.215,.435,.88,32),wine,0,-.43,0,1,1,.89);
+   add(skirt,new T.CylinderGeometry(.43,.436,.022,32),metal,0,-.862,0,1,1,.9);
+   for(let n=0;n<16;n++){
+    const a=n*Math.PI/8;
+    bar(skirt,[.211*Math.cos(a),0,.186*Math.sin(a)],[.417*Math.cos(a),-.846,.37*Math.sin(a)],0xc81f52,.016);
+   }
+   oval(top,metal,0,.169,0,.247,.04,.177);
+   for(const s of [-1,1]){
+    bar(top,[0,.418,-.171],[s*.116,.571,-.128],metal,.009);
+    oval(top,wine,s*.105,.176,.186,.127,.062,.052).rotation.z=s*.21;
+   }
+   oval(top,metal,0,.411,-.176,.021,.028,.016);
+   parts.skirt=skirt;
+  }else if(rock){
+   box(top,0x393542,0,.096,0,.454,.061,.306);
+   box(top,metal,0,.096,-.162,.083,.043,.027);
+   for(let i=-3;i<=3;i++)box(top,0xccccdd,i*.054,.096,.156,.018,.018,.015);
+   for(const z of [-.175,.175]){
+    bar(top,[.059,.48,z],[-.042,.332,z],gold,.023);
+    bar(top,[-.042,.332,z*1.07],[.034,.348,z*1.07],gold,.022);
+    bar(top,[.034,.348,z],[-.052,.201,z],gold,.021);
+   }
+  }else{
+   box(top,white,0,.453,-.144,.19,.275,.047);
+   box(top,0xbc2340,0,.451,-.178,.039,.225,.012);
+   box(top,0xbc2340,0,.554,-.18,.044,.045,.012).rotation.z=.785;
+   for(const s of [-1,1])box(top,0x35455a,s*.094,.456,-.177,.083,.313,.017).rotation.z=-s*.45;
+   box(top,white,-.157,.381,-.166,.074,.018,.015);
+   for(const y of [.13,.222,.299])oval(top,0xa2a7b7,0,y,-.168,.012,.012,.01);
+  }
+  for(let i=0;i<2;i++){
+   const s=i?1:-1,[upper,lower]=arms[i],[h,k,f]=legs[i];
+   const arm=attach(upper),fore=attach(lower),hip=attach(h),shin=attach(k),foot=attach(f);
+   const bare=rock||dress;
+   oval(arm,bare?skin:school?blue:ink,0,-.132,0,.092,.207,.093);
+   oval(fore,bare?skin:cloth,0,-.134,0,.067,.189,.072);
+   oval(fore,skin,0,-.316,0,.059,.074,.067);
+   oval(hip,pants,0,-.195,0,.112,.264,.12);
+   oval(shin,pants,0,-.185,0,.095,.233,.098);
+   box(foot,school?white:dress?wine:0x111220,0,0,-.045,.149,.112,.267);
+   box(foot,school?blue:rock?0xf04b3b:0x292333,0,-.047,-.045,.154,.023,.273);
+   if(school)for(const z of [-.026,.026]){
+    box(arm,white,s*.083,-.132,z,.013,.25,.017);
+    box(hip,white,s*.101,-.193,z,.013,.376,.015);
+    box(shin,white,s*.088,-.18,z,.01,.36,.015);
+   }
+   if(rock){
+    oval(arm,cloth,0,.012,0,.105,.063,.109);
+    for(let j=-1;j<=1;j++)oval(arm,metal,.063*s,.058,j*.046,.016,.02,.016);
+    box(hip,0x5c5264,.105*s,-.21,0,.01,.35,.018);
+    box(shin,0x424252,0,-.135,-.087,.112,.022,.012);
+   }
+   if(!school)oval(fore,bare?rock?0x201b2a:metal:white,0,-.256,0,.072,.035,.075);
+  }
+  sets.push(parts);
+ }
+ return sets;
+}
+
+
 function joint(parent,x,y,z){let o=new T.Group();o.position.set(x,y,z);parent.add(o);return o}
 // A small soft contact patch tracks feet every frame, independent of the
 // slower, cached building shadows.
@@ -44,23 +216,25 @@ function contact(){
 }
 export function player(kit=null){
  const root=new T.Group(),rig=joint(root,0,0,0),body=joint(rig,0,.85,0),legs=[],arms=[];
- oval(body,kit?.jersey??white,0,.32,0,.269,.369,.175);box(body,kit?.jersey??white,0,.27,0,.437,.47,.286);
- oval(body,navy,0,.025,0,.231,.126,.155);
+ const basics=[],stock=p=>{let g=joint(p,0,0,0);basics.push(g);return g};
+ const shirt=stock(body);
+ oval(shirt,kit?.jersey??white,0,.32,0,.269,.369,.175);box(shirt,kit?.jersey??white,0,.27,0,.437,.47,.286);
+ oval(shirt,navy,0,.025,0,.231,.126,.155);
  oval(body,skin,0,.781,-.02,.161,.202,.156);
- oval(body,hair,0,.85,.009,.177,.173,.166);oval(body,hair,0,.772,.069,.161,.147,.105);
+ const haircuts=hairstyles(body);
  for(let s of [-1,1]){
   oval(body,skin,.157*s,.755,-.017,.029,.052,.03);
-  oval(body,hair,.061*s,.759,-.156,.015,.023,.012);
-  box(body,navy,s*.14,.5,0,.054,.29,.33);
+  oval(body,hair,.061*s,.759,-.166,.015,.023,.012);
+  box(shirt,navy,s*.14,.5,0,.054,.29,.33);
   let arm=joint(body,s*.259,.516,0),fore=joint(arm,0,-.309,0);arms.push([arm,fore]);
-  oval(arm,kit?.jersey??white,0,-.133,0,.097,.21,.098);oval(fore,skin,0,-.147,0,.062,.198,.066);
+  oval(stock(arm),kit?.jersey??white,0,-.133,0,.097,.21,.098);oval(stock(fore),skin,0,-.147,0,.062,.198,.066);
   let hip=joint(body,s*.118,.022,0),knee=joint(hip,0,-.42,0);const foot=joint(knee,0,-.398,0);legs.push([hip,knee,foot]);
-  oval(hip,navy,0,-.195,0,.117,.268,.121);oval(knee,0x27415e,0,-.183,0,.092,.221,.091);
-  box(foot,white,0,0,-.045,.158,.124,.289);box(foot,mint,0,-.013,.099,.156,.04,.009);
+  oval(stock(hip),navy,0,-.195,0,.117,.268,.121);oval(stock(knee),0x27415e,0,-.183,0,.092,.221,.091);
+  box(stock(foot),white,0,0,-.045,.158,.124,.289);box(stock(foot),mint,0,-.013,.099,.156,.04,.009);
  }
- box(body,navy,0,.33,.204,.397,.508,.195);oval(body,navy,0,.557,.194,.2,.099,.103);
- box(body,0x36546b,0,.218,.312,.343,.205,.065);box(body,gold,0,.414,.306,.174,.075,.013);
- box(body,white,0,.232,.349,.105,.019,.01);box(body,mint,0,.125,.35,.315,.018,.009);
+ box(shirt,navy,0,.33,.204,.397,.508,.195);oval(shirt,navy,0,.557,.194,.2,.099,.103);
+ box(shirt,0x36546b,0,.218,.312,.343,.205,.065);box(shirt,gold,0,.414,.306,.174,.075,.013);
+ box(shirt,white,0,.232,.349,.105,.019,.01);box(shirt,mint,0,.125,.35,.315,.018,.009);
  if(!kit){
   const cargo=joint(body,0,.327,.333);cargo.visible=false;root.cargo=cargo;
   box(cargo,0xffab22,0,0,0,.55,.49,.425);
@@ -75,6 +249,13 @@ export function player(kit=null){
   box(cargo,white,0,-.013,.226,.106,.021,.01);
  }
  const cycle=kit?new T.Group():bike();cycle.position.z=-.23;rig.add(cycle);
+ const clothes=kit?[basics]:[basics,...wardrobe(body,arms,legs)];
+ root.equip=(cut=0,outfit=4,frame=9)=>{
+  haircuts.forEach((o,i)=>o.visible=i===cut);
+  clothes.forEach((set,i)=>set.forEach(o=>o.visible=i===outfit-4));
+  cycle.equip?.(frame);
+ };
+ root.equip();
  if(kit){
   cycle.wheels=[];cycle.pedals=[];
   // The same articulated avatar is used for free roaming and the sports event.
@@ -121,6 +302,12 @@ export function player(kit=null){
   rig.rotation.z=riding?m.bank:bank;
   rig.rotation.x=riding&&air?m.pitch:ease(rig.rotation.x,riding?(m.tilt||0):0,12,dt);
   const walk=blend*(1-airMix),sway=Math.sin(gait*2*Math.PI);
+  const skirt=clothes[2]?.skirt;
+  if(skirt?.visible){
+   skirt.scale.y=riding?.37:1;
+   skirt.scale.z=riding?.94:1+walk*.48;
+   skirt.rotation.x=riding?.52:.12*walk;
+  }
   const bob=walk*(.038+.04*run)*sway*sway;
   const lean=riding?-.30-.022*m.acceleration-.22*m.lift:-.045*walk-.165*run-.015*m.acceleration*walk;
   body.position.set(riding?.012*Math.cos(crank):.023*sway*walk,
@@ -168,7 +355,12 @@ export function crowd(scene,count){
  let ang=0;
  const poses=Array.from({length:count},(_,n)=>({x:NaN,z:NaN,yaw:n,phase:2*n,amount:0,height:0}));
  // Local coordinates for each student use +Z as the direction of travel.
- return function(floats,ints,px,pz,dt,height,active=count,solids){
+ const frustum=new T.Frustum(),clip=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.85);
+ return function(floats,ints,px,pz,dt,height,active=count,solids,camera){
+  if(camera){
+   camera.updateMatrixWorld();
+   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  }
   for(let m of batches)m.count=0;
   for(let n=0;n<active;n++){
    let j=n*13, x=solids[n*6],z=solids[n*6+1];
@@ -180,10 +372,13 @@ export function crowd(scene,count){
     p.phase+=d*(ride?1.52:4.65);
    }
    p.x=x;p.z=z;
-   if((x-px)**2+(z-pz)**2>145**2)continue;
-   ang=p.yaw;
+   // Keep poses up to date behind the camera. Only skip the mesh work.
    const floor=height(x,z);
    p.height=ease(p.height,floor,22,dt);
+   if((x-px)**2+(z-pz)**2>145**2)continue;
+   bounds.center.set(x,p.height+.85,z);
+   if(camera&&!frustum.intersectsSphere(bounds))continue;
+   ang=p.yaw;
    let y=p.height,s=Math.sin(ang),c=Math.cos(ang);
    const shirt=[0x6897ad,0xd26b57,0xe9dfc3,0x379b84,0x8469ae,0x425274][n%6];
    const draw=(i,col,side,h,f,w,a,b,rot=0)=>part(i,col,x+side*c+f*s,y+h,z-side*s+f*c,w,a,b,rot);
@@ -227,6 +422,13 @@ export function crowd(scene,count){
     draw(1,skin,r*.25,base+.5-.29*Math.cos(arm)-.146*Math.cos(fore),shoulder+.29*Math.sin(arm)+.146*Math.sin(fore),.065,.185,.067,-fore);
    }
   }
-  for(let m of batches){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
+  for(const m of batches){
+   if(!m.count)continue;
+   for(const attr of [m.instanceMatrix,m.instanceColor]){
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0,m.count*attr.itemSize);
+    attr.needsUpdate=true;
+   }
+  }
  }
 }

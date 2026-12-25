@@ -1,6 +1,6 @@
-import * as T from './three.js';
-import {mergeGeometries} from './BufferGeometryUtils.js';
-import {player} from './actors.js';
+import * as T from './three.js?v=014-a72ec264b';
+import {mergeGeometries} from './BufferGeometryUtils.js?v=014-a72ec264b';
+import {player} from './actors.js?v=014-a72ec264b';
 const black=0x172649,slate=0x3155b1,ice=0xe9fbfd,cyan=0x42ffdd,pink=0xff479b,orange=0xff8525,blue=0x26b5ef,yellow=0xffdf42;
 export const colours=[ice,yellow,pink,cyan,0xae83ff];
 const cache=new Map(),cube=new T.BoxGeometry(),sphere=new T.SphereGeometry(1,18,13);

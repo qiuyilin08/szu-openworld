@@ -196,14 +196,24 @@ export class Route {
   this.progress=along;this.offset=closest;
   return this.total-along;
  }
- instruction(p,yaw){
+ instruction(p,yaw,rideSpeed=0){
   const s=this.progress;
   const heading=bearing(p,this.at(s+3.5));
   const delta=wrap(heading-yaw);
   const turn=this.turns.find(t=>t.s>s+1.7);
-  if(Math.abs(delta)>2.36)return ['调头',delta];
-  if(Math.abs(delta)>.75)return [delta>0?'向左走':'向右走',delta];
-  if(turn&&turn.s-s<22)return [Math.round(turn.s-s)+' 米后'+(turn.angle>0?'左转':'右转'),turn.angle>0?Math.PI/2:-Math.PI/2];
+  // Leave at least three seconds of notice on a sprint. This is advisory:
+  // no automatic braking or change of the player's steering.
+  const fast=rideSpeed>5;
+  if(Math.abs(delta)>2.36)return [fast?'减速调头':'调头',delta,fast];
+  if(Math.abs(delta)>.75)return [delta>0?(rideSpeed?'向左转':'向左走'):(rideSpeed?'向右转':'向右走'),delta];
+  if(turn&&turn.s-s<Math.max(22,3.2*rideSpeed)){
+   const remaining=turn.s-s, left=turn.angle>0;
+   const sharp=Math.abs(turn.angle)>1;
+   const slow=fast&&sharp&&remaining<=rideSpeed*.9+Math.max(0,rideSpeed**2-16)/(2*3.62);
+   return [(slow?'减速 · ':'')+Math.round(remaining)+' 米后'+(left?'左转':'右转'),left?Math.PI/2:-Math.PI/2,slow];
+  }
+  if(fast&&this.total-s<Math.max(14,rideSpeed*1.2+rideSpeed**2/(2*3.62)))
+   return ['即将到达 · 减速',delta,true];
   return [this.total-s<14?'即将到达':'沿箭头前进',delta];
  }
  // A short lookahead and a turn speed limit keep walking assistance on path.

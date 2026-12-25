@@ -1,4 +1,4 @@
-import * as T from './three.js';
+import * as T from './three.js?v=014-a72ec264b';
 
 const tau=2*Math.PI, ink='#432a27', cream='#fffaf1', butter='#ffedbd', blue='#91b6ce';
 const names=['吉伊','小八','乌萨奇'];

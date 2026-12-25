@@ -1,15 +1,17 @@
-import {visitors} from './visitors.js';
-import {audio} from './audio.js';
-import {mobile,touchControls} from './touch.js';
-import {createArena} from './arena.js';
-import {Planner,bearing,distance} from './navigation.js';
-import {makeTrail} from './trail.js';
-import {terrain} from './ground.js';
-import {Motion, RUN, LIMIT, angleDelta, ease} from './motion.js';
+import {createShop} from './shop.js?v=014-a72ec264b';
+import {createWallet} from './wallet.js?v=014-a72ec264b';
+import {visitors} from './visitors.js?v=014-a72ec264b';
+import {audio} from './audio.js?v=014-a72ec264b';
+import {mobile,touchControls} from './touch.js?v=014-a72ec264b';
+import {createArena} from './arena.js?v=014-a72ec264b';
+import {Planner,bearing,distance} from './navigation.js?v=014-a72ec264b';
+import {makeTrail} from './trail.js?v=014-a72ec264b';
+import {terrain} from './ground.js?v=014-a72ec264b';
+import {Motion, RUN, LIMIT, angleDelta, ease} from './motion.js?v=014-a72ec264b';
 const motion=new Motion();
-import * as T from './three.js';
-import {GLTFLoader} from './GLTFLoader.js';
-import {player,bike,crowd} from './actors.js';
+import * as T from './three.js?v=014-a72ec264b';
+import {GLTFLoader} from './GLTFLoader.js?v=014-a72ec264b';
+import {player,bike,crowd} from './actors.js?v=014-a72ec264b';
 const $=id=>document.getElementById(id), places=[['中央草坪',111,-47,'致理楼与致艺楼之间的步行绿地'],['致理楼 C',68,-8,'玻璃幕墙与二层公共平台'],['致艺楼',31,-94,'方孔立面与设计教学区'],['致知楼',-14,146,'广场南侧教学区'],['沧海餐厅',164,-154,'就餐高峰 11:30 – 13:00'],['南区公寓 · 南院',312,-170,'U 形宿舍与环形休憩庭园'],['南区公寓 · 北院',298,-296,'宿舍内院及商业步廊'],['致新门',417,-278,'校园东北入口'],['桑田广场',-8,16,'广场与跨街步行桥'],['致工楼',-18,208,'南侧教学组团']];
 const dlg=$('dlg'),mini=$('mini'),img=new Image();img.src='./map.png';
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(57,1,.08,1150);
@@ -53,7 +55,7 @@ function bootInfo(text){
 }
 async function bytes(file){
  const spec=archive[file];
- const response=await fetch('./'+(spec?spec[0]:file));
+ const response=await fetch('./'+(spec?spec[0]:file+'?v=014-a72ec264b'));
  if(!response.ok)throw Error(file+' 下载失败 ('+response.status+')');
  if(!spec)return response.arrayBuffer();
  if(!window.DecompressionStream)throw Error('请换用新版 Chrome、Edge、Firefox 或 Safari 打开');
@@ -132,11 +134,12 @@ function transfer(){
  if(riding){parkBike();msg('已停好 · 下次用车会自动来到身边');return}
  parked.userData.parked=parked.visible=false;riding=true;heading=yaw;speed=0;motion.reset(pos.x,pos.z,heading);
  audio.play('bike');
- msg(mobile?'上推骑行，推过外圈冲刺 · 下拉倒车':'W 骑行 · Shift 冲刺 · S 刹停后倒车 · 空格兔跳')
+ msg(mobile?'按住右侧加速 · 摇杆转向或下拉刹车':'W 骑行 · Shift 冲刺 · S 刹停后倒车 · 空格兔跳')
 }
 // The C module owns the current order and earnings. Navigation owns only
 // the displayed leg, so parking or remounting won't reset an order.
 let previousTarget=-1;
+let wallet,shop;
 const delivery=$('delivery');
 function deliveryHUD(){
  const phase=c.deliveryPhase();
@@ -178,9 +181,9 @@ function ordersPanel(){
   for(let i=0;i<3;i++)mask|=1<<pool.splice(Math.floor(Math.random()*pool.length),1)[0];
  }
  const cards=options.map(i=>'<button data-stop="'+i+'">'+places[i][0].replace('南区公寓 · ','公寓')+'<small>¥'+c.deliveryPrice(i)+'</small></button>').join('');
- const picker=active?'':'<section><div class="batchHead">选择送达点<button id="allOrders">全选</button></div><div id="orderChoices">'+cards+'</div></section>';
+ const picker=active?'':'<section><div class="batchHead"><select id="budget" aria-label="从餐厅出发，限程内收入最高"><option value="0">手动选单</option><option value="300">300 米内赚最多</option><option value="600">600 米内赚最多</option><option value="1000">1000 米内赚最多</option></select><button id="allOrders">全选</button></div><div id="orderChoices">'+cards+'</div></section>';
  dialog(active?'本趟配送':'外卖接单','<div id="batch" class="'+(active?'current':'')+'">'+picker+
-  '<section><div class="batchHead">最短配送顺序<small id="length"></small></div><ol id="itinerary"></ol></section></div>'+
+  '<section><div class="batchHead">取餐后最短路线<small id="length"></small></div><ol id="itinerary"></ol></section></div>'+
   '<div id="batchBar"><b id="amount" aria-live="polite"></b><button class="primary" id="acceptBatch"></button></div>','batch');
  const accept=$('acceptBatch');
  function draw(){
@@ -190,17 +193,24 @@ function ordersPanel(){
    $('allOrders').textContent=n===options.length?'清空':'全选';
   }
   $('length').textContent=n?'约 '+Math.round(c.deliveryLength()/100)+' 米':'';
-  $('itinerary').innerHTML=n?batchList():'选好订单后自动规划路线';
+  $('itinerary').innerHTML=n?batchList():$('budget')?.value>0?'距离太短，请提高上限':'选好订单后自动规划路线';
   $('amount').textContent=active?'已送 '+c.deliveryDone()+'/'+n+' 单 · 已得 ¥'+c.deliveryPaid():n+' 单 · 预计 ¥'+c.deliveryTotal();
   accept.textContent=active?'继续配送':'接单出发';
   accept.disabled=!n;
  }
  if(!active){
+  const budget=$('budget');
+  let manual=mask;
+  budget.onchange=()=>{
+   mask=+budget.value?c.deliveryRecommend(+budget.value*100):manual;
+   draw();
+  };
+  function edit(next){budget.value='0';manual=mask=next;draw()}
   $('orderChoices').onclick=e=>{
    const btn=e.target.closest('[data-stop]');
-   if(btn){mask^=1<<Number(btn.dataset.stop);draw()}
+   if(btn)edit(mask^(1<<Number(btn.dataset.stop)))
   };
-  $('allOrders').onclick=()=>{mask=c.deliverySize()===options.length?0:options.reduce((m,i)=>m|(1<<i),0);draw()};
+  $('allOrders').onclick=()=>edit(c.deliverySize()===options.length?0:options.reduce((m,i)=>m|(1<<i),0));
  }
  accept.onclick=()=>{
   if(active){dlg.close();return}
@@ -223,14 +233,18 @@ function deliveryArrival(){
  const stop=c.deliveryStop();
  if(stop<0||inside)return false;
  const fee=c.deliveryFee();
- const event=c.deliveryArrive(stop,distance(here(),stations[stop]),+(!air&&ground<1.6));
+ const event=c.deliveryArrive(stop,distance(here(),stations[stop]),+(!air&&ground<1.6),Math.floor(Date.now()/60000));
+ if(event<0){endDelivery('余额已达上限，无法结算');return true}
+ if(event>=2)wallet.deposit();
  if(!event)return false;
  audio.play('ready');
  if(event===2){
   endDelivery('已送 '+c.deliveryDone()+' 单 +¥'+c.deliveryPaid()+' · 累计 ¥'+c.deliveryIncome());
  }else{
+  const keepWalking=assist;
   deliveryHUD();
   navigate(c.deliveryStop());
+  if(keepWalking&&route&&!riding&&ground<1.6){assist=true;align=false;routeCard()}
   if(c.deliveryPhase())msg((event===1?'已取餐':'送达 +¥'+fee)+' · 下一站 '+places[c.deliveryStop()][0]);
  }
  return true;
@@ -259,7 +273,11 @@ function planRoute(){
  lastPlan=clock;stall=best=0;
  plannedFrom=here();route=planner.plan(plannedFrom,stations[target]);
  if(!route||route.total<.01){
-  if(c.deliveryPhase()){endDelivery('此处无法规划配送路线，请到地面重试');return false}
+  if(c.deliveryPhase()){
+   // No path from this patch of terrain. Keep the C order and clear stale arrows.
+   route=null;assist=align=false;trail.set(null);routeCard();
+   return false;
+  }
   const note=distance(here(),stations[target])<3?'已到达 · '+places[target][0]:'请先回到地面步道再导航';
   navigate(-1);msg(note);return false;
  }
@@ -269,7 +287,7 @@ function planRoute(){
 function toggleAssist(){
  if(inside){msg('请按 E 离开教室再导航');return}
  if(assist){assist=false;routeCard();return}
- if(!route){openMap();return}
+ if(!route){if(c.deliveryPhase())msg('订单已保留 · 请回到地面步道');else openMap();return}
  if(riding||air||ground>1.6){msg('跟走仅限地面步行，骑车时请沿箭头行驶');return}
  if(!planRoute())return;
  assist=true;align=false;stalledOnce=false;lookTime=-10;
@@ -277,12 +295,17 @@ function toggleAssist(){
  routeCard();
 }
 function updateRoute(dt){
- if(!route||inside)return;
+ if(inside||target<0)return;
  const p=here();
+ if(c.deliveryPhase()&&deliveryArrival())return;
+ if(!route){
+  // Retry only after movement, without running A* every frame.
+  if(!c.deliveryPhase()||ground>=1.6||air||clock-lastPlan<.5||distance(plannedFrom,p)<.35)return;
+  if(!planRoute())return;
+  routeCard();
+ }
  route.update(p);
- if(c.deliveryPhase()){
-  if(deliveryArrival())return;
- }else if(distance(p,stations[target])<3&&ground<1.6){
+ if(!c.deliveryPhase()&&distance(p,stations[target])<3&&ground<1.6){
   const dest=places[target][0];navigate(-1);audio.play('ready');msg('已到达 · '+dest);return;
  }
  if(ground>1.6){assist=false;return}
@@ -299,13 +322,17 @@ function updateRoute(dt){
  }
 }
 function routeCard(){
- if(!route||inside)return;
- const [instruction,angle]=route.instruction(here(),yaw);
+ if(inside||target<0)return;
+ const waiting=!route;
+ const [instruction,angle,slow]=waiting?['请回到地面步道',0,false]:
+   route.instruction(here(),yaw,riding&&motion.direction>0?speed:0);
+ $('route').classList.toggle('slow',!!slow&&ground<1.6);
+ $('direction').style.visibility=waiting?'hidden':'';
  $('direction').style.transform='rotate('+(-angle)+'rad)';
  $('turn').textContent=ground>1.6?'请先下到地面':instruction;
  const phase=c.deliveryPhase();
- $('destination').textContent=(phase===1?'取餐 · ':phase===2?'送餐 · ':'')+places[target][0]+' · '+Math.ceil(route.total-route.progress+route.offset)+' 米';
- $('follow').hidden=riding;
+ $('destination').textContent=(phase===1?'取餐 · ':phase===2?'送餐 · ':'')+places[target][0]+' · '+(waiting?'订单已保留':Math.ceil(route.total-route.progress+route.offset)+' 米');
+ $('follow').hidden=riding||waiting;
  $('follow').classList.toggle('on',assist);
  $('follow').textContent=(mobile?'':'G  ')+(assist?'停止跟走':'自动跟走');
 }
@@ -338,7 +365,9 @@ let inside=false,back,room,heading=0,clock=0,camRange=5,shadowTime=-1;
 let lookTime=-10,contactTime=-10;
 function move(dt){
  const stick=pad.power>0;
- const forward=stick?(riding&&Math.abs(pad.f)<.16?0:pad.f):Number(keys.has('KeyW'))-Number(keys.has('KeyS'));
+ const pedal=stick?(riding&&Math.abs(pad.f)<.16?0:pad.f):Number(keys.has('KeyW'))-Number(keys.has('KeyS'));
+ const boost=riding&&pad.boost&&pedal>=0&&!keys.has('KeyS')&&!pad.stop;
+ const forward=boost?1:pedal;
  const turn=stick?-pad.s:Number(keys.has('KeyA'))-Number(keys.has('KeyD'));
  if((forward||turn)&&!riding)assist=align=false;
  if(route&&!riding&&(assist||align)&&!drag&&!pad.looking&&clock-lookTime>.75){
@@ -351,7 +380,7 @@ function move(dt){
  motion.advance(dt,{ride:riding,forward:guide?1:forward,turn,yaw:guide?.angle??yaw,air,
    run:keys.has('ShiftLeft')||keys.has('ShiftRight')||pad.power>.72,
    limit:guide?.limit??(stick?Math.min(RUN,pad.power*2.15+Math.max(0,pad.power-.72)*10.4):RUN),
-   sprint:stick?pad.sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),
+   sprint:boost||(stick?pad.sprint:keys.has('ShiftLeft')||keys.has('ShiftRight')),
    brake:keys.has('KeyW')&&keys.has('KeyS'),stop:keys.has('KeyX')||pad.stop},tryMove);
  speed=motion.speed;heading=motion.heading;
  if(riding){
@@ -440,6 +469,14 @@ function keyDown(e){
   return;
  }
  if(launching)return;
+ if(e.code==='KeyK'&&shop&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+  if(!dlg.open)shop.open();else if(panel==='shop')dlg.close();
+  return;
+ }
+ if(e.code==='KeyL'&&wallet&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+  if(!dlg.open)wallet.open();else if(panel==='wallet')dlg.close();
+  return;
+ }
  if(!dlg.open&&e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.altKey){challenge();return}
  if(dlg.open&&panel==='batch'&&e.code==='KeyJ'&&!e.repeat&&!e.ctrlKey&&!e.altKey){$('acceptBatch').click();return}
  if(dlg.open&&e.code==='KeyM'&&panel==='map'&&document.activeElement!==$('search')&&!e.repeat){dlg.close();return}
@@ -501,7 +538,8 @@ function drawMap(el,big){
   ctx.strokeStyle='#50ffcf';ctx.lineWidth=big?5:7;ctx.stroke()
  }
  for(let i=0;i<population;i++){
-  let x=students[i*13],z=students[i*13+1];
+  const x=big&&heat?students[i*13]:solids[i*6],z=big&&heat?students[i*13+1]:solids[i*6+1];
+  if(!big&&(x-pos.x)**2+(z-pos.z)**2>(w*.5/scale+2)**2)continue;
   if(big&&heat){let d=density[words[i*13+9]];circle(x,z,10+2*d,d>3?'#ff4e3988':d>1?'#ffa22a66':'#58ffb929')}
   else circle(x,z,big?2.4:3.2,'#e7eeffb3')
  }
@@ -547,11 +585,11 @@ function openMap(){
 }
 function help(){
  if(mobile){
-  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点「用车」随时骑行，点「停车」就地放下。上推骑行，向上拖出摇杆外圈冲刺，左右转向，松手滑行。下拉先刹停再倒车，点「兔跳」短暂腾空，按住「急刹」可只刹车。上车后点顶部「送外卖」选单，统一取餐后按箭头逐站配送。点导航金额查看清单。停车后仍可步行送餐。快速移动或更换导航会取消未送订单。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
+  dialog('触控操作','<p>左侧摇杆轻推走路，推到底奔跑。滑动画面转视角，点「视角」切换距离。横屏可以看到更宽的场景。</p><p>点右上角的余额进入钱包和商城。点「用车」随时骑行，点「停车」就地放下。按住右侧油门加速，左手控制方向。也可上推摇杆骑行，拖出外圈冲刺。满体力冲刺 10 秒，耗尽冷却 5 秒。松开全部油门滑行。下拉先刹停再倒车，点「兔跳」短暂腾空，按住「急刹」可只刹车。上车后点顶部「送外卖」选单，统一取餐后按箭头逐站配送。点导航金额查看清单。停车后仍可步行送餐。快速移动或更换导航会取消未送订单。点「地图」选目的地，可以跟随箭头或点「自动跟走」。</p><p>彩趣赛中，点底部道具切换。左侧「射击」可按住连发，右手滑动瞄准。右侧「连发」也可以边按边拖动。彩色弹按住蓄力，松开投掷。</p><button class=primary id=homePad>返回附近站点</button><p>室外会随机遇见吉伊、小八和乌萨奇。走近一点，它们会向你挥手。</p><small>非官方单人模拟 · 进度仅保留到页面刷新</small>','help');
   $('homePad').onclick=()=>{dlg.close();keyDown({code:'KeyR'});keyUp({code:'KeyR'})};
   return;
  }
- dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 F 用车或随地停车。走远后按 F 可再次叫车。W 骑行最高 25 km/h，W + Shift 加速冲刺至 45 km/h，松开滑行。A / D 转向，按住 S 先制动再倒车，倒车最高 10 km/h。空格兔跳，X 急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会停车并回到最近站点。</p><p>上车后按 J 或点「送外卖」选择 1 至 9 单，再按 J 确认。到餐厅统一取餐，按最短顺序逐站送达。点导航金额查看清单。配送时按 J 退出，已送收入保留。停车后可步行送餐。快速移动或更换导航会取消未送订单。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，E 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
+ dialog('探索沧海','<p>单击场景后移动鼠标环顾，Esc 释放。也可按住拖动。V 切换远近，滚轮微调。WASD 行走，Shift 奔跑，空格跳跃。按 R 回到附近站点。</p><p>按 K 打开商城，按 L 查看钱包与配送记录。按 F 用车或随地停车。走远后按 F 可再次叫车。W 骑行最高 25 km/h，W + Shift 加速冲刺至 45 km/h。满体力冲刺 10 秒，耗尽冷却 5 秒。松开 Shift 激活恢复，松开 W 滑行。A / D 转向，按住 S 先制动再倒车，倒车最高 10 km/h。空格兔跳，X 急刹。停车时也可以用 A / D 调头。骑行时拖动鼠标可环顾，松开后视角会跟回车后。按 R 会停车并回到最近站点。</p><p>上车后按 J 或点「送外卖」选择 1 至 9 单，再按 J 确认。到餐厅统一取餐，按最短顺序逐站送达。点导航金额查看清单。配送时按 J 退出，已送收入保留。停车后可步行送餐。快速移动或更换导航会取消未送订单。</p><p>M 打开地图选目的地，跟随地面箭头。G 开启或停止自动跟走，按住 Shift 加速。WASD 或跳跃随时接管。P 调整学生人数和查看仿真，E 查看附近建筑信息。按 Esc 关闭面板。</p><p>按 B 进入独立的校园彩趣赛。1 玩具拳套、2 泡棉武士刀、3 玩具 AK-47、4 彩色玩具手榴弹。左键或 F 使用。彩弹按住连发，右键瞄准，R 补充。投掷时按住蓄力后松开。只标记穿队服的参赛者，60 秒后退场。P 暂停，T 重开，B 返回校园。</p><small>非官方单人游戏 · V13 校园外景。示例教室与课表均为虚构，所有人流和单车均为模拟数据。</small>','help')
 }
 function enterRoom(i){
  if(c.deliveryPhase()){dlg.close();msg('请送达或退出配送后再进入教室');return}
@@ -628,8 +666,25 @@ function openSim(){
 $('map').onclick=mini.onclick=openMap;$('help').onclick=help;$('sim').onclick=openSim;
 function timeStr(){return [Math.floor(now/60),Math.floor(now%60)].map(n=>('0'+n).slice(-2)).join(':')}
 const footGuide=$('guide').innerHTML;
-let guideRide=false;
+const dial=$('throttle');
+let guideRide=false,lastDial='';
+function throttleHUD(){
+ if(!mobile)dial.hidden=!riding;
+ if(!riding)return;
+ const ticks=c.bikeCooldown(),pct=Math.ceil(c.bikeEnergy()/12);
+ const readout=ticks?(Math.ceil(ticks/12)/10).toFixed(1)+'s':pct+'%';
+ const pushing=motion.state==='冲刺'&&!ticks;
+ const key=readout+':'+pushing+':'+pct;
+ if(key===lastDial)return;
+ lastDial=key;
+ dial.style.setProperty('--sweep',(pct*2.8)+'deg');
+ dial.classList.toggle('cooling',!!ticks);
+ dial.classList.toggle('pushing',pushing);
+ dial.querySelector('strong').textContent=readout;
+ dial.lastElementChild.textContent=ticks?'冷却':pushing?'冲刺':mobile?'加速':'SHIFT';
+}
 function speedometer(){
+ throttleHUD();
  if(guideRide!==riding){
   guideRide=riding;deliveryHUD();
   $('guide').innerHTML=riding?'<kbd>W</kbd>骑行 <kbd>Shift</kbd>冲刺 <kbd>A D</kbd>转向 <kbd>S</kbd>刹车 / 倒车 <kbd>空格</kbd>兔跳 <kbd>X</kbd>急刹 <kbd>F</kbd>停车':footGuide;
@@ -674,7 +729,7 @@ function frame(ts){
  for(let n=0;n<population;n++)solids[n*6+2]=floor(students[n*13],students[n*13+1]);
  c.arrange(elapsed,inside?1e5:pos.x,pos.z,air?pos.y:ground,-Math.sin(heading),-Math.cos(heading),+riding);
  for(let n=0;n<population;n++)solids[n*6+2]=floor(solids[n*6],solids[n*6+1]);
- studentsDraw(students,words,inside?1e5:pos.x,pos.z,elapsed,floor,population,solids);
+ studentsDraw(students,words,inside?1e5:pos.x,pos.z,elapsed,floor,population,solids,cam);
  visitorsAI.update(dlg.open||!rate?0:dt,pos,yaw,ground,population,inside);
  speedometer();
  if(!dlg.open)updateRoute(dt);
@@ -684,7 +739,7 @@ function frame(ts){
 }
 async function init(){
  view.tabIndex=-1;view.style.outline='none';const [wasm,nav,raw,gltf]=await Promise.all([bytes('campus.wasm'),bytes('nav.bin'),bytes('surface.bin'),bytes('campus.glb').then(buffer=>new GLTFLoader().parseAsync(buffer,''))]);
- c=(await WebAssembly.instantiate(wasm)).instance.exports;field=new Uint8Array(raw);
+ c=(await WebAssembly.instantiate(wasm)).instance.exports;motion.rider=c;field=new Uint8Array(raw);
  ({floor,surface}=terrain(field));planner=new Planner(field);trail=makeTrail(scene,floor);
  new Uint8Array(c.memory.buffer,c.grid(),160000).set(new Uint8Array(nav));
  solids=new Float32Array(c.memory.buffer,c.bodiesPtr(),6*c.capacity());
@@ -709,6 +764,8 @@ async function init(){
   o.geometry.computeBoundingSphere();o.geometry.computeBoundingBox();
   if(o.geometry.boundingBox.max.y>1.3&&!o.material.transparent)obstacles.push(o)
  });
+ shop=createShop(c,dialog,hero,parked,()=>wallet);
+ wallet=createWallet(c,places,dialog,mobile,shop.apply,shop.open);
  c.reset(now);teleport(0);heading=yaw;move(0);hud();renderer.render(scene,cam);
  $('load').remove();msg(mobile?'左侧摇杆移动 · 滑动画面环顾':'单击环顾 · WASD 移动 · F 用车 · B 彩趣赛 · H 帮助');requestAnimationFrame(frame);
 

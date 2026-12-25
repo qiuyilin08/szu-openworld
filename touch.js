@@ -12,13 +12,15 @@ const icons={
  load:'M20 10a8 8 0 1 0-1.3 7M20 4v6h-6',
 };
 export function touchControls(view,act,look,match){
- const state={f:0,s:0,power:0,sprint:false,looking:false,stop:false,clear(){},refresh(){}};
+ const state={f:0,s:0,power:0,boost:false,sprint:false,looking:false,stop:false,clear(){},refresh(){}};
  if(!mobile)return state;
  const body=document.body;
  body.classList.add('touch');
  const pad=document.createElement('div');pad.id='touchPad';
  pad.innerHTML='<div id="stick" role="group" aria-label="移动摇杆"><div id="thumb"></div></div>';
  body.append(pad);
+ const boost=byId('throttle');
+ pad.append(boost);
  function button(id,icon,text){
   const btn=document.createElement('button');btn.id=id;
   btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[icon]+'"/></svg><span>'+text+'</span>';
@@ -54,11 +56,12 @@ export function touchControls(view,act,look,match){
   }
   if(firing(el)&&![...pressed.values()].some(other=>firing(other.el)))match()?.use(false,cancel);
   if(el===brake)state.stop=false;
+  if(el===boost)state.boost=false;
   if(el===view||el===fire)state.looking=Array.from(pressed.values()).some(o=>o.el===view||o.el===fire);
   if(el.hasPointerCapture(id))el.releasePointerCapture(id);
  }
  state.clear=()=>{for(const id of [...pressed.keys()])release(id,true)};
- for(const el of [view,stick,fire,leftFire,brake,jump]){
+ for(const el of [view,stick,fire,leftFire,brake,jump,boost]){
   el.addEventListener('pointerdown',e=>{
    if(el===view&&e.pointerType==='mouse')return;
    if(byId('dlg').open||byId('load')||match()?.paused)return;
@@ -70,6 +73,7 @@ export function touchControls(view,act,look,match){
    if(el===view||el===fire)state.looking=true;
    if(firing(el)&&![...pressed.values()].some(other=>other.el!==el&&firing(other.el)))match()?.use(true);
    if(el===brake)state.stop=true;
+   if(el===boost)state.boost=true;
    if(el===jump)act('Space');
   });
   el.addEventListener('pointermove',e=>{
@@ -104,7 +108,8 @@ export function touchControls(view,act,look,match){
   bike.hidden=!!arena||inside;
   camera.hidden=!!arena;info.hidden=!!arena||(!inside&&!near);
   pad.classList.toggle('riding',riding&&!arena);
-  brake.hidden=!!arena||!riding;
+  brake.hidden=boost.hidden=!!arena||!riding;
+  if(boost.hidden)for(const [pointer,p] of pressed)if(p.el===boost||p.el===brake)release(pointer,true);
   label(jump,riding&&!arena?'兔跳':'跳跃');
   fire.hidden=!arena;fill.hidden=aim.hidden=id!==3;
   aim.classList.toggle('down',!!arena?.aiming);

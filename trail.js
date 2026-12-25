@@ -1,4 +1,4 @@
-import * as T from './three.js';
+import * as T from './three.js?v=014-a72ec264b';
 
 // UV.y is arc length in metres. The pattern stays anchored to the street
 // while the player moves, only the light pulse and the visible range change.
